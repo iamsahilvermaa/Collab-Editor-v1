@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Commit se pehle formatting check. Fail ho to: mvn spotless:apply
+echo "Checking Java formatting..."
+mvn -q -B spotless:check -pl backend || {
+  echo ""
+  echo "Formatting galat hai. Ye chalao:  mvn spotless:apply  aur phir dobara commit karo."
+  exit 1
+}

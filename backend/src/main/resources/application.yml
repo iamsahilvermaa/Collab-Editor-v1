@@ -1,0 +1,32 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: collab-backend
+
+  # Defaults docker-compose.yml se match karte hain, to .env ke bina bhi chalega.
+  # Production mein environment variables se override karo.
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/collab}
+    username: ${DATABASE_USER:collab}
+    password: ${DATABASE_PASSWORD:collab}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Tables Flyway banata hai, Hibernate sirf verify karta hai
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
