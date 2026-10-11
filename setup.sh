@@ -2,13 +2,13 @@
 set -e
 
 echo "==> Tools check..."
-command -v java >/dev/null   || { echo "Java 21 install karo: https://adoptium.net"; exit 1; }
+command -v java >/dev/null   || { echo "Java 25 install karo: https://adoptium.net"; exit 1; }
 command -v mvn >/dev/null    || { echo "Maven install karo: https://maven.apache.org/install.html"; exit 1; }
 command -v docker >/dev/null || { echo "Docker install karo: https://docs.docker.com/get-docker/"; exit 1; }
 command -v git >/dev/null    || { echo "Git install karo"; exit 1; }
 
 JAVA_MAJOR=$(java -version 2>&1 | head -1 | sed -E 's/.*"([0-9]+).*/\1/')
-if [ "$JAVA_MAJOR" -lt 21 ]; then echo "Java 21+ chahiye, abhi $JAVA_MAJOR hai"; exit 1; fi
+if [ "$JAVA_MAJOR" -lt 25 ]; then echo "Java 25+ chahiye, abhi $JAVA_MAJOR hai"; exit 1; fi
 
 echo "==> Git init + hooks..."
 [ -d .git ] || git init -b main

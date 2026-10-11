@@ -31,3 +31,16 @@ mvn -pl backend spring-boot:run
 | `mvn -pl backend spring-boot:run`| Server chalao                     |
 | `mvn verify`                     | Compile + tests + format check    |
 | `mvn spotless:apply`             | Code auto-format                  |
+
+## Production
+
+App ko `SPRING_PROFILES_ACTIVE=prod` ke saath chalao. Is profile mein app tab tak start nahi hoti
+jab tak ye settings theek na hon (galat hone par log mein saari wajah ek saath dikhti hai):
+
+| Environment variable       | Zaroorat                                                          |
+| -------------------------- | ----------------------------------------------------------------- |
+| `APP_JWT_SECRET`           | Apna lamba random secret (32+ characters). Dev wala default nahi chalega |
+| `APP_WS_ALLOWED_ORIGINS`   | Tumhari site ka origin, jaise `https://collab.example.com`. `*` nahi chalega |
+| `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD` | Asli database (dev wala `collab/collab` mat rakho) |
+
+Secret banane ke liye: `openssl rand -base64 48`

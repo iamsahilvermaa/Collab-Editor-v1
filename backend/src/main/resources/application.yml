@@ -30,3 +30,23 @@ management:
     web:
       exposure:
         include: health,info
+
+# Step 6: document save aur version history
+collab:
+  persistence:
+    save-debounce: 2s            # typing rukne ke itni der baad DB mein save
+    save-max-wait: 10s           # lagataar typing mein bhi itne se zyada nahi rukega
+    auto-snapshot-interval: 5m   # itne gap par (badla ho to) auto version
+    max-auto-versions: 30        # AUTO / PRE_RESTORE versions ki limit per document (MANUAL nahi hatate)
+    max-ot-history: 1000         # memory mein kitne purane edits rakhne hain
+
+  # Step 7: WebSocket security
+  ws:
+    rate-limit:
+      messages-per-second: 30    # ek connection ka lagataar limit
+      burst: 60                  # achanak itne messages ek saath chalenge
+      max-violations: 100        # itne messages lagataar reject hue to connection band
+
+# Production (SPRING_PROFILES_ACTIVE=prod) mein ye env variables zaroori hain, warna app start nahi hogi:
+#   APP_JWT_SECRET            (kam se kam 32 chars, dev wala default nahi)
+#   APP_WS_ALLOWED_ORIGINS    (tumhari site ka origin, "*" nahi)
