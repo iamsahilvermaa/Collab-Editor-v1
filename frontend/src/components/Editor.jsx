@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { applyOps, diffToOps, transformIndex } from '../ot/ot.js';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { applyOps, del, diffToOps, transformIndex } from '../ot/ot.js';
 import { OtClient } from '../ot/client.js';
 import { CLOSE, normUser, openSocket, usersFromJoined } from '../protocol.js';
 import Avatar from './Avatar.jsx';
@@ -7,13 +7,22 @@ import CursorLayer from './CursorLayer.jsx';
 import MouseLayer from './MouseLayer.jsx';
 import ShareModal from './ShareModal.jsx';
 import SidePanel from './SidePanel.jsx';
-import { Bolt, Copy, Crown, Download, Eye, Menu, Panel, Pencil, Share, Trash } from './Icons.jsx';
+import Toolbar from './Toolbar.jsx';
+import ImageModal from './ImageModal.jsx';
+import FindBar from './FindBar.jsx';
+import FindLayer from './FindLayer.jsx';
+import { ACTIONS, applyFormat, counts, headingAt, headingsIn, insertImage, insertText, sampleFormat } from '../editing/format.js';
+import { UndoHistory, invert } from '../editing/history.js';
+import { findMatches, nextIndex, replaceOps } from '../editing/find.js';
+import { loadView, saveView, viewStyle } from '../editing/viewPrefs.js';
+import { Bolt, Copy, Crown, Download, Eye, Menu, Panel, Pencil, Share, Star, Trash } from './Icons.jsx';
+import { fmtWhen } from '../docs/listing.js';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000];
 const ROLE_ICON = { OWNER: Crown, EDITOR: Pencil, VIEWER: Eye };
 const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 
-export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNav, onDelete }) {
+export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNav, onDelete, onDetails, onStar }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('connecting'); // connecting | online | offline
   const [role, setRole] = useState(null);
@@ -22,6 +31,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const [pending, setPending] = useState(false);
   const [revision, setRevision] = useState(0);
   const [lastEditor, setLastEditor] = useState(null);
+  const [savedAt, setSavedAt] = useState(null); // when the last pending edit was acknowledged
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1100); // overlay on narrow screens, so start closed there
   const [tab, setTab] = useState('versions');
   const [shareOpen, setShareOpen] = useState(false);
@@ -31,6 +41,19 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const [taWidth, setTaWidth] = useState(0);
   const [pointers, setPointers] = useState({}); // userId -> {id, x, y, t}
   const [scrollH, setScrollH] = useState(0);
+  const [heading, setHeading] = useState(0); // heading level of the line at the caret (0 = normal)
+  const [view, setView] = useState(loadView); // font, size, zoom, spacing, alignment: only for this browser
+  const [hist, setHist] = useState({ undo: 0, redo: 0 }); // how many undo / redo steps exist
+  const [find, setFind] = useState(null); // null = closed, else {query, replace, matchCase, showReplace, index, focus}
+  const [reveal, setReveal] = useState(0); // bumps when the user jumps to a match
+  const [painter, setPainter] = useState(null); // copied marks for the format painter
+  const [imageOpen, setImageOpen] = useState(false);
+
+  const wasPending = useRef(false);
+  useEffect(() => {
+    if (wasPending.current && !pending) setSavedAt(new Date());
+    wasPending.current = pending;
+  }, [pending]);
 
   const textRef = useRef('');
   const clientRef = useRef(null);
@@ -48,6 +71,9 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const fromRef = useRef(null);
   const meIdRef = useRef(null);
   const usersRef = useRef([]);
+  const histRef = useRef(null);
+  if (!histRef.current) histRef.current = new UndoHistory();
+  const actRef = useRef(null); // always the latest runAction, for native event listeners
   usersRef.current = users;
   const cb = useRef({});
   cb.current = { onExit, onLogout, toast };
@@ -94,7 +120,15 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     }, 150);
   }, []);
 
+  const syncHist = useCallback(() => {
+    const u = histRef.current.undoCount;
+    const r = histRef.current.redoCount;
+    setHist((h) => (h.undo === u && h.redo === r ? h : { undo: u, redo: r }));
+  }, []);
+
   const applyRemote = useCallback((ops) => {
+    histRef.current.onRemote(ops); // keep my undo steps valid after someone else's edit
+    syncHist();
     shiftCursors(ops, fromRef.current);
     const ta = taRef.current;
     if (ta) {
@@ -105,7 +139,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     }
     textRef.current = applyOps(textRef.current, ops);
     setText(textRef.current);
-  }, [shiftCursors]);
+  }, [shiftCursors, syncHist]);
 
   useLayoutEffect(() => {
     const ta = taRef.current;
@@ -113,13 +147,18 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
       if (document.activeElement === ta) ta.setSelectionRange(selRef.current.s, selRef.current.e);
       selRef.current = null;
     }
-    if (ta) { setTaWidth(ta.clientWidth); setScrollTop(ta.scrollTop); setScrollH(ta.scrollHeight); }
+    if (ta) { setTaWidth(ta.clientWidth); setScrollTop(ta.scrollTop); setScrollH(ta.scrollHeight); setHeading(headingAt(textRef.current, ta.selectionStart)); }
     scheduleCursor();
   }, [text, scheduleCursor]);
 
   // Caret moves (clicks, arrows, selecting) and window resizes.
   useEffect(() => {
-    const onSel = () => { if (document.activeElement === taRef.current) scheduleCursor(); };
+    const onSel = () => {
+      const ta = taRef.current;
+      if (document.activeElement !== ta) return;
+      setHeading(headingAt(textRef.current, ta.selectionStart));
+      scheduleCursor();
+    };
     document.addEventListener('selectionchange', onSel);
     const ro = new ResizeObserver(() => { if (taRef.current) setTaWidth(taRef.current.clientWidth); });
     if (taRef.current) ro.observe(taRef.current);
@@ -157,12 +196,16 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     sock.mouse(x, y);
   };
 
-  // Escape closes the right panel when it floats over the page.
+  // Escape cancels the format painter, then closes the floating side panel.
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && window.innerWidth <= 1100) setPanelOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (painter) { setPainter(null); return; }
+      if (window.innerWidth <= 1100) setPanelOpen(false);
+    };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [painter]);
 
   const connect = useCallback(() => {
     if (disposed.current) return;
@@ -182,6 +225,8 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
             const r = data.you?.access ?? data.you?.role ?? mine?.role ?? doc.role ?? null;
             textRef.current = data.text ?? '';
             setText(textRef.current);
+            histRef.current.clear(); // the text was replaced by the server's copy
+            syncHist();
             clientRef.current = new OtClient({
               revision: data.revision ?? 0,
               send: (base, ops) => sock.sendOp(base, ops),
@@ -301,17 +346,274 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     };
   }, [connect]);
 
-  const onChange = (e) => {
+  // Every local change (typing, toolbar, undo, replace...) goes through here, so it is sent
+  // to the server as OT ops and other people's carets are moved correctly.
+  // opts: sel = selection to restore after React re-renders the text box,
+  //       mode = 'edit' (default) | 'undo' | 'redo', group = merge key for undo steps.
+  const commitOps = (ops, opts = {}) => {
     const client = clientRef.current;
-    if (!client || readOnly) return;
-    const next = e.target.value;
-    const ops = diffToOps(textRef.current, next);
+    if (!client || readOnly || ops.length === 0) return false;
+    const before = textRef.current;
+    const next = applyOps(before, ops);
+    const inverse = invert(before, ops);
     textRef.current = next;
+    if (opts.sel) selRef.current = { s: Math.min(opts.sel.s, next.length), e: Math.min(opts.sel.e, next.length) };
     setText(next);
     client.localEdit(ops);
     shiftCursors(ops, null);
     setPending(client.pending);
+    const h = histRef.current;
+    if (opts.mode === 'undo') h.pushRedo(inverse);
+    else if (opts.mode === 'redo') h.pushUndo(inverse);
+    else h.record(inverse, opts.group ?? null);
+    syncHist();
     scheduleCursor();
+    return true;
+  };
+
+  // Same, but from "old text -> new text" (typing, formatting).
+  const commit = (next, sel, group) => {
+    if (readOnly || !clientRef.current) return;
+    const ops = diffToOps(textRef.current, next);
+    if (ops.length === 0) {
+      if (sel) taRef.current?.setSelectionRange(sel.s, sel.e); // e.g. "select the word" with no text change
+      return;
+    }
+    commitOps(ops, { sel, group });
+  };
+
+  const onChange = (e) => commit(e.target.value, undefined, 'type');
+
+  // After undo/redo, select what came back (or put the caret where text was removed).
+  const selectionAfter = (ops) => {
+    const lastIns = [...ops].reverse().find((o) => o.type === 'insert');
+    if (lastIns) return { s: lastIns.pos, e: lastIns.pos + lastIns.text.length };
+    const last = ops[ops.length - 1];
+    return { s: last.pos, e: last.pos };
+  };
+
+  const stepHistory = (mode) => {
+    if (readOnly) return;
+    const h = histRef.current;
+    const entry = mode === 'undo' ? h.popUndo() : h.popRedo();
+    if (!entry) return;
+    try {
+      commitOps(entry.ops, { mode, sel: selectionAfter(entry.ops) });
+    } catch {
+      h.clear();
+      syncHist();
+      cb.current.toast('That change can no longer be undone.', 'warn');
+    }
+    taRef.current?.focus();
+  };
+
+  const copySelection = (cut) => {
+    const ta = taRef.current;
+    const s = ta.selectionStart;
+    const e = ta.selectionEnd;
+    const picked = textRef.current.slice(s, e);
+    if (!picked) { toast('Select some text first', 'info'); return; }
+    navigator.clipboard?.writeText(picked).then(
+      () => {
+        if (cut && !readOnly && textRef.current.slice(s, e) === picked) commitOps([del(s, e - s)], { sel: { s, e: s } });
+        else toast(cut ? 'Copied (view only: cannot cut)' : 'Copied', 'ok');
+      },
+      () => toast('Your browser blocked clipboard access. Use Ctrl+C instead.', 'warn'),
+    );
+  };
+
+  const pasteClipboard = () => {
+    if (readOnly) return;
+    if (!navigator.clipboard?.readText) { toast('Press Ctrl+V to paste', 'info'); return; }
+    navigator.clipboard.readText().then(
+      (str) => {
+        const ta = taRef.current;
+        if (!str || !ta) return;
+        const out = insertText(textRef.current, ta.selectionStart, ta.selectionEnd, str);
+        ta.focus();
+        commit(out.text, { s: out.start, e: out.end });
+      },
+      () => toast('Your browser blocked clipboard access. Use Ctrl+V instead.', 'warn'),
+    );
+  };
+
+  const printDocument = () => {
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;width:0;height:0;border:0;';
+    document.body.appendChild(frame);
+    const d = frame.contentDocument;
+    d.open();
+    d.write('<!doctype html><meta charset="utf-8"><title></title><body style="margin:24px"><pre></pre></body>');
+    d.close();
+    d.title = doc.title || 'Document';
+    const pre = d.querySelector('pre');
+    pre.style.cssText = 'white-space:pre-wrap;word-break:break-word;font:16px/1.6 Georgia,serif;margin:0';
+    pre.textContent = textRef.current;
+    frame.contentWindow.focus();
+    frame.contentWindow.print();
+    setTimeout(() => frame.remove(), 1500);
+  };
+
+  // ---- Find & Replace ----
+  const matches = useMemo(
+    () => (find ? findMatches(text, find.query, find.matchCase) : []),
+    [text, find?.query, find?.matchCase], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const current = matches.length && find ? Math.min(find.index, matches.length - 1) : -1;
+
+  const openFind = (showReplace) => {
+    const ta = taRef.current;
+    const picked = ta ? textRef.current.slice(ta.selectionStart, ta.selectionEnd) : '';
+    const usable = picked && !picked.includes('\n') && picked.length <= 100 ? picked : '';
+    setFind((f) => {
+      const query = usable || f?.query || '';
+      const matchCase = f?.matchCase || false;
+      return {
+        query, matchCase,
+        replace: f?.replace || '',
+        showReplace: showReplace || f?.showReplace || false,
+        index: nextIndex(findMatches(textRef.current, query, matchCase), ta?.selectionStart ?? 0),
+        focus: (f?.focus || 0) + 1,
+      };
+    });
+    setReveal((r) => r + 1);
+  };
+
+  const changeFind = (patch) => {
+    setFind((f) => {
+      const n = { ...f, ...patch };
+      if ('query' in patch || 'matchCase' in patch) {
+        n.index = nextIndex(findMatches(textRef.current, n.query, n.matchCase), taRef.current?.selectionStart ?? 0);
+      }
+      return n;
+    });
+    setReveal((r) => r + 1);
+  };
+
+  const stepMatch = (dir) => {
+    if (!matches.length) return;
+    setFind((f) => ({ ...f, index: (current + dir + matches.length) % matches.length }));
+    setReveal((r) => r + 1);
+  };
+
+  const closeFind = () => { setFind(null); taRef.current?.focus(); };
+
+  const replaceCurrent = () => {
+    if (current < 0 || readOnly) return;
+    const m = matches[current];
+    const ops = replaceOps([m], find.replace);
+    commitOps(ops, { sel: { s: m.start + find.replace.length, e: m.start + find.replace.length } });
+  };
+
+  const replaceAll = () => {
+    if (!matches.length || readOnly) return;
+    commitOps(replaceOps(matches, find.replace));
+    toast(`Replaced ${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`, 'ok');
+  };
+
+  const revealMatch = (top, height) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    if (top < ta.scrollTop + 16 || top + height > ta.scrollTop + ta.clientHeight - 16) {
+      ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+    }
+  };
+
+  // Toolbar button or keyboard shortcut. Editor-level actions first, then pure text helpers.
+  const runAction = (name, arg) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    switch (name) {
+      case 'undo': stepHistory('undo'); return;
+      case 'redo': stepHistory('redo'); return;
+      case 'cut': copySelection(true); return;
+      case 'copy': copySelection(false); return;
+      case 'paste': pasteClipboard(); return;
+      case 'selectAll': ta.focus(); ta.select(); return;
+      case 'find': openFind(false); return;
+      case 'replace': openFind(true); return;
+      case 'print': printDocument(); return;
+      case 'image': if (!readOnly) setImageOpen(true); return;
+      case 'painter': {
+        if (readOnly) return;
+        if (painter) { setPainter(null); return; }
+        const fmt = sampleFormat(textRef.current, ta.selectionStart, ta.selectionEnd);
+        if (!fmt.marks.length && !fmt.heading && !fmt.list) {
+          toast('Select formatted text, then click Format painter', 'info');
+          return;
+        }
+        setPainter(fmt);
+        toast('Select the text to paint, or press Esc to cancel', 'info');
+        return;
+      }
+      default:
+    }
+    const fn = ACTIONS[name];
+    if (!fn || readOnly) return;
+    ta.focus();
+    const out = fn(textRef.current, ta.selectionStart, ta.selectionEnd, arg);
+    commit(out.text, { s: out.start, e: out.end });
+  };
+  actRef.current = runAction;
+
+  const paintSelection = () => {
+    if (!painter || readOnly) return;
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.focus();
+    const out = applyFormat(textRef.current, ta.selectionStart, ta.selectionEnd, painter);
+    commit(out.text, { s: out.start, e: out.end });
+    setPainter(null);
+  };
+
+  const jumpTo = (pos) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const n = Math.max(0, Math.min(textRef.current.length, pos));
+    ta.focus();
+    ta.setSelectionRange(n, n);
+    const line = textRef.current.slice(0, n).split('\n').length - 1;
+    const cs = getComputedStyle(ta);
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.75;
+    ta.scrollTop = Math.max(0, line * lh - 48);
+    setHeading(headingAt(textRef.current, n));
+    setScrollTop(ta.scrollTop);
+  };
+
+  const onKeyDown = (e) => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (e.altKey) { // Ctrl+Alt+0..6 = paragraph style, like Word
+      const level = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6 }[e.code];
+      if (level !== undefined) { e.preventDefault(); runAction(`h${level}`); }
+      return;
+    }
+    const map = e.shiftKey
+      ? { z: 'redo' }
+      : { b: 'bold', i: 'italic', u: 'underline', k: 'link', z: 'undo', y: 'redo', f: 'find', h: 'replace' };
+    const name = map[key];
+    if (name) { e.preventDefault(); runAction(name); }
+  };
+
+  // The browser's own undo (right-click menu, phone keyboards) must use ours, not the textarea's.
+  useEffect(() => {
+    const ta = taRef.current;
+    if (!ta) return undefined;
+    const onBefore = (e) => {
+      if (e.inputType === 'historyUndo') { e.preventDefault(); actRef.current('undo'); }
+      else if (e.inputType === 'historyRedo') { e.preventDefault(); actRef.current('redo'); }
+    };
+    ta.addEventListener('beforeinput', onBefore);
+    return () => ta.removeEventListener('beforeinput', onBefore);
+  }, []);
+
+  const changeView = (patch) => {
+    setView((v) => { const next = { ...v, ...patch }; saveView(next); return next; });
+    // The text box width/height may change with the font: re-measure so other people's carets stay aligned.
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (ta) { setTaWidth(ta.clientWidth); setScrollH(ta.scrollHeight); }
+    });
   };
 
   const copy = () => navigator.clipboard?.writeText(textRef.current).then(() => toast('Copied to clipboard', 'ok'), () => toast('Could not copy', 'warn'));
@@ -330,7 +632,8 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     .map((p) => ({ ...p, name: users.find((u) => u.id === p.id)?.name }))
     .filter((p) => p.name);
 
-  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const stats = counts(text);
+  const outline = useMemo(() => headingsIn(text), [text]);
   const RoleIcon = ROLE_ICON[role];
   const shown = users.slice(0, 4);
   const more = users.length - shown.length;
@@ -347,6 +650,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
           <span className="sep">/</span>
           <strong className="ellipsis">{doc.title || 'Untitled'}</strong>
         </div>
+        <button className={`icon-btn star ${doc.starred ? 'on' : ''}`} onClick={() => onStar(doc)} aria-label={doc.starred ? 'Remove star' : 'Star document'} aria-pressed={!!doc.starred} title={doc.starred ? 'Unstar' : 'Star'}><Star width={17} height={17} /></button>
         <div className="top-right">
           <div className="stack-avatars" aria-label="People in this document">
             {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} size={30} className="ring" />)}
@@ -360,7 +664,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
             <button className="btn-primary" onClick={() => setShareOpen(true)}><Share width={16} height={16} /> Share</button>
           )}
           {role === 'OWNER' && (
-            <button className="icon-btn danger" onClick={() => onDelete(doc)} aria-label="Delete document" title="Delete document"><Trash /></button>
+            <button className="icon-btn danger" onClick={() => onDelete(doc)} aria-label="Move document to trash" title="Move to trash"><Trash /></button>
           )}
           <button className={`icon-btn ${panelOpen ? 'on' : ''}`} onClick={() => setPanelOpen((p) => !p)} aria-label="Toggle side panel" aria-pressed={panelOpen}><Panel /></button>
         </div>
@@ -368,35 +672,55 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
       <div className="stage">
         <section className="paper">
+          <Toolbar canEdit={!readOnly} heading={heading} view={view} canUndo={hist.undo > 0} canRedo={hist.redo > 0} painter={painter} onAction={runAction} onView={changeView} />
+          {find && (
+            <FindBar
+              find={find} total={matches.length} current={current} canEdit={!readOnly}
+              onChange={changeFind} onNext={() => stepMatch(1)} onPrev={() => stepMatch(-1)}
+              onReplace={replaceCurrent} onReplaceAll={replaceAll} onClose={closeFind}
+            />
+          )}
           <div className="page">
             <div className="page-head">
-              <h1 className="doc-title">{doc.title || 'Untitled'}</h1>
+              <div>
+                {canEdit
+                  ? <h1 className="doc-title"><button className="title-btn" onClick={() => onDetails(doc)} title="Rename or add a description">{doc.title || 'Untitled'}</button></h1>
+                  : <h1 className="doc-title">{doc.title || 'Untitled'}</h1>}
+                {doc.description && <p className="doc-desc">{doc.description}</p>}
+              </div>
               <div className="tools">
                 {!canEdit && <span className="chip warn"><Eye width={14} height={14} /> View only</span>}
                 <button className="chip" onClick={copy}><Copy width={14} height={14} /> Copy</button>
                 <button className="chip" onClick={download}><Download width={14} height={14} /> Download</button>
               </div>
             </div>
-            <div className="surface-wrap" onMouseMove={onMouseMove}>
+            <div className={`surface-wrap${painter ? ' painting' : ''}`} style={viewStyle(view)} onMouseMove={onMouseMove}>
               <textarea
                 ref={taRef}
                 className="surface"
                 value={text}
+                dir={view.dir}
                 onChange={onChange}
+                onKeyDown={onKeyDown}
+                onMouseUp={paintSelection}
                 onScroll={(e) => { setScrollTop(e.target.scrollTop); setScrollH(e.target.scrollHeight); }}
                 readOnly={readOnly}
-                spellCheck
+                spellCheck={view.spell}
                 aria-label="Document text"
                 placeholder={status !== 'online' ? '' : canEdit ? 'Start writing. Everyone here sees it as you type.' : 'This document is view only.'}
               />
+              {find && <FindLayer text={text} matches={matches} current={current} width={taWidth} scrollTop={scrollTop} reveal={reveal} onReveal={revealMatch} />}
               <CursorLayer text={text} cursors={remote} width={taWidth} scrollTop={scrollTop} />
               <MouseLayer pointers={remotePointers} width={taWidth} scrollTop={scrollTop} scrollHeight={scrollH} />
             </div>
           </div>
           <footer className="statusbar">
             <span className={`sync ${pending ? 'saving' : ''}`}><Bolt width={14} height={14} />{status !== 'online' ? 'Not connected' : pending ? 'Saving…' : 'All changes synced'}</span>
-            <span>{words} {words === 1 ? 'word' : 'words'}</span>
-            <span>{text.length} characters</span>
+            {savedAt && <span>Last saved {fmtWhen(savedAt.toISOString())}</span>}
+            <span>{stats.words} {stats.words === 1 ? 'word' : 'words'}</span>
+            <span>{stats.chars} characters</span>
+            <span>{stats.paragraphs} {stats.paragraphs === 1 ? 'paragraph' : 'paragraphs'}</span>
+            <span>{stats.minutes === 0 ? 'Empty' : `${stats.minutes} min read`}</span>
             <span className="grow" />
             {lastEditor && <span>Last edit by {lastEditor}</span>}
             <span>Revision {revision}</span>
@@ -405,11 +729,25 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
         {panelOpen && <div className="scrim side-scrim show" onClick={() => setPanelOpen(false)} />}
         {panelOpen && (
-          <SidePanel tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} canEdit={canEdit} toast={toast} onClose={() => setPanelOpen(false)} />
+          <SidePanel tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} headings={outline} onJump={jumpTo} canEdit={canEdit} toast={toast} onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} />
         )}
       </div>
 
       {shareOpen && <ShareModal docId={doc.id} onClose={() => setShareOpen(false)} toast={toast} />}
+      {imageOpen && (
+        <ImageModal
+          toast={toast}
+          onClose={() => setImageOpen(false)}
+          onInsert={(opts) => {
+            const ta = taRef.current;
+            if (!ta || readOnly) return;
+            ta.focus();
+            const out = insertImage(textRef.current, ta.selectionStart, ta.selectionEnd, opts);
+            commit(out.text, { s: out.start, e: out.end });
+            setImageOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

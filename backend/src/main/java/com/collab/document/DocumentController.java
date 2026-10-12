@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -44,6 +45,11 @@ public class DocumentController {
     return service.list(user);
   }
 
+  @GetMapping("/trash")
+  public List<DocumentSummary> trash(@AuthenticationPrincipal AuthUser user) {
+    return service.listTrash(user);
+  }
+
   @GetMapping("/{id}")
   public DocumentResponse get(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
     return service.get(user, id);
@@ -61,6 +67,35 @@ public class DocumentController {
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void delete(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
     service.delete(user, id);
+  }
+
+  @DeleteMapping("/{id}/permanent")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deletePermanently(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    service.deletePermanently(user, id);
+  }
+
+  @PostMapping("/{id}/restore")
+  public DocumentResponse restore(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    return service.restore(user, id);
+  }
+
+  @PostMapping("/{id}/duplicate")
+  @ResponseStatus(HttpStatus.CREATED)
+  public DocumentResponse duplicate(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    return service.duplicate(user, id);
+  }
+
+  @PutMapping("/{id}/star")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void star(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    service.setStarred(user, id, true);
+  }
+
+  @DeleteMapping("/{id}/star")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void unstar(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    service.setStarred(user, id, false);
   }
 
   @GetMapping("/{id}/members")

@@ -40,6 +40,11 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  *
  * <p>Step 7 (security): access hatne par connection band, role badalne par live update, token
  * expire hone par band, aur har connection par message rate limit.
+ *
+ * <p>Step 9 (scaling): kai servers hon to document ka ek hi server (owner) ye poora code chalata
+ * hai. Doosre servers ke users yahan {@link RemoteWebSocketSession} bankar aate hain, to is class
+ * ko pata hi nahi chalta ki koi user kahin aur se juda hai. Cluster band ho to {@code cluster} null
+ * rehta hai aur kuch nahi badalta.
  */
 @Component
 public class DocumentWebSocketHandler extends TextWebSocketHandler {
@@ -71,6 +76,9 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
   private final LiveDocuments liveDocuments;
   private final WsLimits limits;
 
+  /** Step 9: cluster mode mein coordinator khud ko yahan jod deta hai. */
+  private volatile ClusterCoordinator cluster;
+
   public DocumentWebSocketHandler(
       DocumentRoomRegistry rooms,
       ObjectMapper mapper,
@@ -82,8 +90,16 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
     this.limits = limits;
   }
 
+  void attachCluster(ClusterCoordinator coordinator) {
+    this.cluster = coordinator;
+  }
+
   @Override
   public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+    ClusterCoordinator cl = cluster;
+    if (cl != null && !(session instanceof RemoteWebSocketSession) && cl.routeConnect(session)) {
+      return; // document kisi aur server ka hai, coordinator sambhal raha hai
+    }
     Map<String, Object> attrs = session.getAttributes();
     WsUser user = (WsUser) attrs.get(WsAttributes.USER);
     UUID documentId = (UUID) attrs.get(WsAttributes.DOCUMENT_ID);
@@ -139,6 +155,12 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
 
   @Override
   protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+    ClusterCoordinator cl = cluster;
+    if (cl != null
+        && !(session instanceof RemoteWebSocketSession)
+        && cl.routeMessage(session, message)) {
+      return; // owner ko bhej diya
+    }
     Peer me = peersBySessionId.get(session.getId());
     if (me == null) {
       return;
@@ -263,6 +285,10 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
 
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+    ClusterCoordinator cl = cluster;
+    if (cl != null && !(session instanceof RemoteWebSocketSession) && cl.routeClosed(session)) {
+      return; // owner ko bata diya
+    }
     Peer me = peersBySessionId.get(session.getId());
     if (me != null) {
       cleanup(me, status.toString());
@@ -300,6 +326,17 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
     liveDocuments.discard(documentId);
     for (Peer p : rooms.peers(documentId)) {
       closePeer(p, DOCUMENT_DELETED);
+    }
+  }
+
+  /**
+   * Step 9: is server ne document ki ownership kho di. Memory ka text bina save kiye hatao (naya
+   * owner DB se load karega) aur sab ko band karo, wo dobara connect karenge.
+   */
+  public void evictDocument(UUID documentId, CloseStatus status) {
+    liveDocuments.discard(documentId);
+    for (Peer p : rooms.peers(documentId)) {
+      closePeer(p, status);
     }
   }
 
@@ -378,11 +415,8 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
   private void broadcast(UUID documentId, Peer except, Envelope<?> envelope) {
     String json = toJson(envelope);
     Collection<Peer> peers = rooms.peers(documentId);
-    for (Peer p : peers) {
-      if (except == null || !p.sessionId().equals(except.sessionId())) {
-        sendRaw(p, json);
-      }
-    }
+    // Doosre servers ke users ko har server par ek hi Redis message jata hai
+    PeerFanout.deliver(peers, except == null ? null : except.sessionId(), json, log);
   }
 
   private void sendRaw(Peer peer, String json) {

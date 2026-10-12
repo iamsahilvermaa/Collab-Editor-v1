@@ -1,5 +1,6 @@
 package com.collab.api;
 
+import com.collab.auth.AuthFailureException;
 import com.collab.auth.EmailAlreadyUsedException;
 import com.collab.auth.InvalidCredentialsException;
 import com.collab.document.DocumentAccessDeniedException;
@@ -45,6 +46,12 @@ public class ApiExceptionHandler {
   public ResponseEntity<Map<String, Object>> handleInvalidCredentials(
       InvalidCredentialsException ex) {
     return body(HttpStatus.UNAUTHORIZED, ex.getMessage(), Map.of());
+  }
+
+  @ExceptionHandler(AuthFailureException.class)
+  public ResponseEntity<Map<String, Object>> handleAuthFailure(AuthFailureException ex) {
+    // details.code: frontend isi se decide karta hai (TOTP_REQUIRED, EMAIL_NOT_VERIFIED...)
+    return body(ex.status(), ex.getMessage(), Map.of("code", ex.code()));
   }
 
   @ExceptionHandler({DocumentNotFoundException.class, MemberUserNotFoundException.class})

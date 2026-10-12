@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
@@ -19,10 +20,18 @@ import org.springframework.stereotype.Component;
 @Profile("prod")
 public class ProductionSafetyCheck {
 
+  /** Purana 2-argument rasta (email check ke bina), tests ke liye. */
+  public ProductionSafetyCheck(String jwtSecret, String[] allowedOrigins) {
+    this(jwtSecret, allowedOrigins, false, "");
+  }
+
+  @Autowired
   public ProductionSafetyCheck(
       @Value("${app.jwt.secret:}") String jwtSecret,
-      @Value("${app.ws.allowed-origins:*}") String[] allowedOrigins) {
-    List<String> problems = problems(jwtSecret, allowedOrigins);
+      @Value("${app.ws.allowed-origins:*}") String[] allowedOrigins,
+      @Value("${collab.auth.require-email-verification:true}") boolean requireEmailVerification,
+      @Value("${spring.mail.host:}") String mailHost) {
+    List<String> problems = problems(jwtSecret, allowedOrigins, requireEmailVerification, mailHost);
     if (!problems.isEmpty()) {
       throw new IllegalStateException(
           "Production mein ye settings theek nahi, isliye app start nahi hogi:\n - "
@@ -31,7 +40,23 @@ public class ProductionSafetyCheck {
   }
 
   static List<String> problems(String jwtSecret, String[] allowedOrigins) {
+    return problems(jwtSecret, allowedOrigins, false, "");
+  }
+
+  static List<String> problems(
+      String jwtSecret,
+      String[] allowedOrigins,
+      boolean requireEmailVerification,
+      String mailHost) {
     List<String> problems = new ArrayList<>();
+
+    // Step 3: verification zaroori hai par email bhejne ka rasta nahi, to koi signup poora nahi
+    // hoga
+    if (requireEmailVerification && (mailHost == null || mailHost.isBlank())) {
+      problems.add(
+          "Email verification on hai par SMTP set nahi (env: SPRING_MAIL_HOST, SPRING_MAIL_USERNAME,"
+              + " SPRING_MAIL_PASSWORD), isliye kisi ko verification email nahi jayega");
+    }
 
     if (jwtSecret == null || jwtSecret.isBlank()) {
       problems.add("app.jwt.secret (env: APP_JWT_SECRET) set nahi hai");

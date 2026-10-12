@@ -1,6 +1,8 @@
 package com.collab.document;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -105,14 +107,84 @@ class DocumentServiceTest {
   }
 
   @Test
-  void editorCannotDeleteButOwnerCan() {
+  void editorCannotDeleteButOwnerMovesToTrash() {
     shareWithOther(MemberRole.EDITOR);
 
     assertThrows(DocumentAccessDeniedException.class, () -> service.delete(other, docId));
+    assertNull(doc.getDeletedAt());
+
+    service.delete(owner, docId);
+    assertNotNull(doc.getDeletedAt());
+    verify(documents, never()).delete(any(Document.class));
+  }
+
+  @Test
+  void trashedDocumentLooksMissingToEveryone() {
+    service.delete(owner, docId);
+
+    assertThrows(DocumentNotFoundException.class, () -> service.get(owner, docId));
+    assertThrows(
+        DocumentNotFoundException.class,
+        () -> service.update(owner, docId, new UpdateDocumentRequest("X", null, null)));
+  }
+
+  @Test
+  void ownerCanRestoreFromTrash() {
+    service.delete(owner, docId);
+
+    DocumentResponse restored = service.restore(owner, docId);
+
+    assertNull(doc.getDeletedAt());
+    assertEquals(docId, restored.id());
+  }
+
+  @Test
+  void permanentDeleteNeedsTrashFirstAndOwner() {
+    assertThrows(InvalidShareException.class, () -> service.deletePermanently(owner, docId));
     verify(documents, never()).delete(any(Document.class));
 
     service.delete(owner, docId);
+    shareWithOther(MemberRole.EDITOR);
+    assertThrows(
+        DocumentAccessDeniedException.class, () -> service.deletePermanently(other, docId));
+
+    service.deletePermanently(owner, docId);
     verify(documents).delete(doc);
+  }
+
+  @Test
+  void duplicateCopiesContentForTheCaller() {
+    shareWithOther(MemberRole.VIEWER);
+    doc.setDescription("About");
+
+    DocumentResponse copy = service.duplicate(other, docId);
+
+    assertEquals("Copy of Title", copy.title());
+    assertEquals("Hello", copy.content());
+    assertEquals("About", copy.description());
+    assertEquals(otherId, copy.ownerId());
+    assertEquals(Access.OWNER, copy.access());
+  }
+
+  @Test
+  void starIsPersonalAndNeedsAccess() {
+    assertThrows(DocumentNotFoundException.class, () -> service.setStarred(other, docId, true));
+    verify(documents, never()).star(any(), any());
+
+    shareWithOther(MemberRole.VIEWER);
+    service.setStarred(other, docId, true);
+    verify(documents).star(otherId, docId);
+    service.setStarred(other, docId, false);
+    verify(documents).unstar(otherId, docId);
+  }
+
+  @Test
+  void descriptionIsTrimmedAndCanBeCleared() {
+    service.update(owner, docId, new UpdateDocumentRequest(null, null, null, "  Notes  "));
+    assertEquals("Notes", doc.getDescription());
+
+    service.update(owner, docId, new UpdateDocumentRequest(null, null, null, ""));
+    assertEquals("", doc.getDescription());
   }
 
   @Test

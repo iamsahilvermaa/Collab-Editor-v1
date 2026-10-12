@@ -54,4 +54,14 @@ class DocumentServiceFindAccessTest {
   void missingDocumentGetsEmpty() {
     assertThat(service.findAccess(ownerId, UUID.randomUUID())).isEmpty();
   }
+
+  @Test
+  void trashedDocumentGetsEmpty() {
+    Document trashed = new Document(ownerId, "Gone", "x");
+    ReflectionTestUtils.setField(trashed, "id", docId);
+    trashed.setDeletedAt(java.time.Instant.now());
+    when(documents.findById(docId)).thenReturn(Optional.of(trashed));
+
+    assertThat(service.findAccess(ownerId, docId)).isEmpty();
+  }
 }

@@ -8,7 +8,6 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.socket.TextMessage;
 
 /**
  * Server ke apne edit (jaise version restore) ko room ke SAB logon ko "op" ki tarah bhejta hai. Jo
@@ -40,12 +39,6 @@ public class OpPublisher implements LiveDocuments.Publisher {
     } catch (JsonProcessingException e) {
       throw new IllegalStateException("JSON banane mein error", e);
     }
-    for (Peer peer : rooms.peers(documentId)) {
-      try {
-        peer.session().sendMessage(new TextMessage(json));
-      } catch (Exception e) {
-        log.warn("[ws] publish fail {}: {}", peer.sessionId(), e.getMessage());
-      }
-    }
+    PeerFanout.deliver(rooms.peers(documentId), null, json, log);
   }
 }

@@ -48,7 +48,7 @@ class DocumentControllerTest {
 
   private static DocumentResponse sample() {
     Instant now = Instant.parse("2026-10-10T12:00:00Z");
-    return new DocumentResponse(DOC_ID, "My doc", "Hello", USER_ID, Access.OWNER, 0L, now, now);
+    return new DocumentResponse(DOC_ID, "My doc", "", "Hello", USER_ID, Access.OWNER, 0L, now, now);
   }
 
   @Test

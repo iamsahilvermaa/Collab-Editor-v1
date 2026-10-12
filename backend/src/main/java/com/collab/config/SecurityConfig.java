@@ -28,6 +28,8 @@ public class SecurityConfig {
                         "/api/ping",
                         "/api/auth/signup",
                         "/api/auth/login",
+                        "/api/auth/verify-email",
+                        "/api/auth/resend-verification",
                         "/actuator/health",
                         "/actuator/health/**")
                     .permitAll()

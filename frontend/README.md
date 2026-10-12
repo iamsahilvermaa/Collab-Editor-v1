@@ -20,7 +20,13 @@ as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage)
 - `src/ot/client.js`  inflight + buffer state machine
 - `src/ot/simulation.test.mjs`  5000 random runs, N clients, random delay
 - `src/protocol.js`   WebSocket + message shapes (only place with field-name guesses)
-- `src/components/`   Login, Sidebar, Editor (top bar, writing page, status bar), SidePanel (History / People / Activity), ShareModal, NewDocModal
+- `src/editing/format.js`  pure text-formatting helpers used by the toolbar (+ `format.test.mjs`)
+- `src/editing/history.js`  undo/redo that stays correct while others type (+ `history.test.mjs`)
+- `src/editing/find.js`  find / replace helpers (+ `find.test.mjs`)
+- `src/editing/viewPrefs.js`  font, size, zoom, line spacing, alignment, direction, spell check; saved per browser
+- `src/components/Toolbar.jsx`  ribbon with 4 tabs (Home, Insert, Edit, View)
+- `src/components/FindBar.jsx`, `FindLayer.jsx`  find/replace bar and match highlighting
+- `src/components/`   Login, Sidebar, Editor (top bar, writing page, status bar), SidePanel (History / Outline / People / Activity), ShareModal, NewDocModal, ImageModal
 
 ## Assumptions to verify against docs/WS-PROTOCOL.md
 - Envelope `{type, data}`; `ack.data.revision`; `op.data = {from, revision, ops}`.
@@ -32,7 +38,13 @@ as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage)
 
 ## Known gaps
 - Live cursors of other users are not drawn: the server has no cursor message yet.
-- No rich text (bold, headings), comments or AI panel: the server only syncs plain text.
+- **Layout decision:** this is a flowing web document (one continuous canvas, like Google Docs without print pages). Page size, margins, headers/footers, page breaks and multi-column layouts are out of scope.
+- The toolbar works on plain text: Bold, Italic, Underline, Highlight, headings, lists and quotes insert Markdown/HTML-style marks (`**bold**`, `_italic_`, `<u>underline</u>`, `==highlight==`, `# Heading`) instead of real styling, because the server only syncs plain text. Font, size, zoom, line spacing, alignment and RTL are local to each browser (they apply to the whole page, not to a selection).
+- Images are stored as HTML `<img>` tags in the shared text (URL or a small data URL from this device), with alt text, caption, width and wrap/align. They are not drawn inside the textarea; collaborators still see the same markup.
+- Format painter copies Markdown/HTML marks from a selection and paints them onto the next selection. Keep-with-next is a paginated-Word feature, so it is not used here.
+- Outline (side panel) lists headings; Insert → table of contents writes a heading list into the document.
+- Undo/redo is per person: it only reverts your own edits and keeps what others typed. It is cleared when the connection is re-established.
+- No comments or AI panel.
 - If your role is not found in the `joined` message, the page lets you try editing and the server still enforces permissions. Open the browser console: the `joined` message is logged as `[collab] joined`.
 - After a dropped connection, unconfirmed edits are discarded (the user is told).
 

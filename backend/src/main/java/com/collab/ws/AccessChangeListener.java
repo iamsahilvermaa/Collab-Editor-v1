@@ -4,6 +4,8 @@ import com.collab.document.AccessChangedEvent;
 import com.collab.document.DocumentDeletedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -22,14 +24,31 @@ public class AccessChangeListener {
 
   private final DocumentWebSocketHandler handler;
 
+  /** Step 9: cluster mode mein event sab servers tak jata hai (owner ko wahi lagta hai). */
+  private ObjectProvider<ClusterCoordinator> cluster;
+
   public AccessChangeListener(DocumentWebSocketHandler handler) {
     this.handler = handler;
+  }
+
+  @Autowired(required = false)
+  void setCluster(ObjectProvider<ClusterCoordinator> cluster) {
+    this.cluster = cluster;
+  }
+
+  private ClusterCoordinator coordinator() {
+    return cluster == null ? null : cluster.getIfAvailable();
   }
 
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void onAccessChanged(AccessChangedEvent event) {
     try {
-      handler.accessChanged(event.documentId(), event.userId(), event.newAccess());
+      ClusterCoordinator cl = coordinator();
+      if (cl != null) {
+        cl.publishAccessChange(event.documentId(), event.userId(), event.newAccess());
+      } else {
+        handler.accessChanged(event.documentId(), event.userId(), event.newAccess());
+      }
     } catch (RuntimeException e) {
       log.error("[ws] access change lagu nahi hua doc {}: {}", event.documentId(), e.getMessage());
     }
@@ -38,7 +57,12 @@ public class AccessChangeListener {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
   public void onDocumentDeleted(DocumentDeletedEvent event) {
     try {
-      handler.documentDeleted(event.documentId());
+      ClusterCoordinator cl = coordinator();
+      if (cl != null) {
+        cl.publishDocumentDeleted(event.documentId());
+      } else {
+        handler.documentDeleted(event.documentId());
+      }
     } catch (RuntimeException e) {
       log.error("[ws] delete lagu nahi hua doc {}: {}", event.documentId(), e.getMessage());
     }

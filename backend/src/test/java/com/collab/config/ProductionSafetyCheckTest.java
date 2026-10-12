@@ -62,4 +62,17 @@ class ProductionSafetyCheckTest {
         .hasMessageContaining("app.jwt.secret")
         .hasMessageContaining("app.ws.allowed-origins");
   }
+
+  @Test
+  void verificationOnWithoutSmtpIsRejected() {
+    assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "")).hasSize(1);
+    assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "  ")).hasSize(1);
+  }
+
+  @Test
+  void verificationOnWithSmtpOrOffIsFine() {
+    assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "smtp.gmail.com"))
+        .isEmpty();
+    assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, false, "")).isEmpty();
+  }
 }

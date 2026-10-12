@@ -12,6 +12,13 @@ spring:
     username: ${DATABASE_USER:collab}
     password: ${DATABASE_PASSWORD:collab}
 
+  # Step 3: SMTP atak jaye to signup request latak na jaye
+  mail:
+    properties:
+      mail.smtp.connectiontimeout: 8000
+      mail.smtp.timeout: 8000
+      mail.smtp.writetimeout: 8000
+
   jpa:
     hibernate:
       ddl-auto: validate   # Tables Flyway banata hai, Hibernate sirf verify karta hai
@@ -47,6 +54,25 @@ collab:
       burst: 60                  # achanak itne messages ek saath chalenge
       max-violations: 100        # itne messages lagataar reject hue to connection band
 
+  auth:
+    # true = naye users ko email verify karna padega (SMTP chahiye, warna link server log mein aata hai)
+    require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
+    block-disposable-emails: true
+    # Step 1: sirf in domains se signup (khali chhodo = koi bhi domain, MX check ke saath)
+    allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}
+    check-mx: true
+
+  # Step 9: kai servers (Redis chahiye). Band ho to server pehle jaisa akela chalta hai.
+  cluster:
+    enabled: ${CLUSTER_ENABLED:false}
+    node-id: ${NODE_ID:}         # khali = har start par random. Do servers par ek jaisa kabhi nahi
+    lease-ttl: 15s               # owner ko itni der mein lease renew karni hai, warna doosra le lega
+    tick: 5s                     # lease renew / mare servers ki jaanch kitne gap par
+
 # Production (SPRING_PROFILES_ACTIVE=prod) mein ye env variables zaroori hain, warna app start nahi hogi:
 #   APP_JWT_SECRET            (kam se kam 32 chars, dev wala default nahi)
 #   APP_WS_ALLOWED_ORIGINS    (tumhari site ka origin, "*" nahi)
+
+app:
+  # Verification email ke link mein ye address jata hai
+  base-url: ${APP_BASE_URL:http://localhost:8080}

@@ -42,7 +42,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"email":"sahil@example.com","displayName":"Sahil","password":"secret123"}
+                    {"email":"sahil@example.com","displayName":"Sahil","password":"Secret@123"}
                     """))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.token").value("tok"))
@@ -76,7 +76,7 @@ class AuthControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(
                     """
-                    {"email":"sahil@example.com","displayName":"Sahil","password":"secret123"}
+                    {"email":"sahil@example.com","displayName":"Sahil","password":"Secret@123"}
                     """))
         .andExpect(status().isConflict());
   }

@@ -29,6 +29,13 @@ public class Document {
   @Column(name = "owner_id", nullable = false, updatable = false)
   private UUID ownerId;
 
+  @Column(nullable = false, length = 500)
+  private String description = "";
+
+  /** Set while the document sits in the owner's trash; null for a normal document. */
+  @Column(name = "deleted_at")
+  private Instant deletedAt;
+
   // Do log ek saath edit karein to Hibernate version se pakad leta hai
   @Version private Long version;
 
@@ -68,6 +75,26 @@ public class Document {
 
   public void setTitle(String title) {
     this.title = title;
+  }
+
+  public String getDescription() {
+    return description;
+  }
+
+  public void setDescription(String description) {
+    this.description = description == null ? "" : description;
+  }
+
+  public Instant getDeletedAt() {
+    return deletedAt;
+  }
+
+  public void setDeletedAt(Instant deletedAt) {
+    this.deletedAt = deletedAt;
+  }
+
+  public boolean isDeleted() {
+    return deletedAt != null;
   }
 
   public String getContent() {

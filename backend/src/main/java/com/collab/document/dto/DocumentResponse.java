@@ -8,6 +8,7 @@ import java.util.UUID;
 public record DocumentResponse(
     UUID id,
     String title,
+    String description,
     String content,
     UUID ownerId,
     Access access,
@@ -19,6 +20,7 @@ public record DocumentResponse(
     return new DocumentResponse(
         doc.getId(),
         doc.getTitle(),
+        doc.getDescription(),
         doc.getContent(),
         doc.getOwnerId(),
         access,

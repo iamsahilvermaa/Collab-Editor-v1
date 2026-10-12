@@ -48,6 +48,14 @@ public class LiveDocuments {
     void publish(UUID documentId, UUID fromUserId, OtDocument.Applied applied);
   }
 
+  /**
+   * Step 9: document kisi aur server par khula ho to restore wahan bhejo. True = bhej diya, yahan
+   * kuch nahi karna.
+   */
+  public interface RestoreForwarder {
+    boolean forward(UUID documentId, UUID byUserId, String content);
+  }
+
   public record Settings(
       Duration debounce, Duration maxWait, Duration autoSnapshotInterval, int maxOtHistory) {
     public static Settings defaults() {
@@ -64,6 +72,7 @@ public class LiveDocuments {
   private final Settings settings;
   private final ConcurrentMap<UUID, LiveDocument> documents = new ConcurrentHashMap<>();
   private final ScheduledExecutorService scheduler;
+  private volatile RestoreForwarder restoreForwarder;
 
   public LiveDocuments(Persistence persistence, Publisher publisher, Settings settings) {
     this.persistence = persistence;
@@ -251,6 +260,10 @@ public class LiveDocuments {
    * se pehle ka text PRE_RESTORE version mein bach jata hai (restore undo ho sakta hai).
    */
   public void restore(UUID documentId, UUID byUserId, String content) {
+    RestoreForwarder forwarder = restoreForwarder;
+    if (forwarder != null && forwarder.forward(documentId, byUserId, content)) {
+      return;
+    }
     documents.compute(
         documentId,
         (id, live) -> {
@@ -280,6 +293,10 @@ public class LiveDocuments {
           }
           return live;
         });
+  }
+
+  public void setRestoreForwarder(RestoreForwarder forwarder) {
+    this.restoreForwarder = forwarder;
   }
 
   // ---------- shutdown ----------

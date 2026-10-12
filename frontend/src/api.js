@@ -1,3 +1,5 @@
+import { normalizeDoc } from './docs/listing.js';
+
 // Thin REST client. Token is kept in sessionStorage (per tab), so two tabs can
 // be logged in as two different users for testing.
 const KEY = 'collab.token';
@@ -10,9 +12,10 @@ export const setToken = (t) => {
 };
 
 export class ApiError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message);
     this.status = status;
+    this.code = code; // machine-readable reason from the server, e.g. TOTP_REQUIRED
   }
 }
 
@@ -31,8 +34,8 @@ async function request(method, path, body) {
   const text = await res.text();
   if (text) { try { data = JSON.parse(text); } catch { data = text; } }
   if (!res.ok) {
-    const msg = (data && (data.message || data.error)) || `HTTP ${res.status}`;
-    throw new ApiError(res.status, msg);
+    const msg = data?.details?.password || (data && (data.message || data.error)) || `HTTP ${res.status}`;
+    throw new ApiError(res.status, msg, data?.details?.code);
   }
   return data;
 }
@@ -40,13 +43,29 @@ async function request(method, path, body) {
 const asList = (r) => (Array.isArray(r) ? r : r?.content || r?.items || r?.versions || []);
 
 export const api = {
-  login: (email, password) => request('POST', '/auth/login', { email, password }),
+  login: (email, password, code) =>
+    request('POST', '/auth/login', code ? { email, password, code } : { email, password }),
+  verifyEmail: (token) => request('POST', '/auth/verify-email', { token }),
+  resendVerification: (email) => request('POST', '/auth/resend-verification', { email }),
+  updateMe: (displayName) => request('PUT', '/auth/me', { displayName }),
+  changePassword: (currentPassword, newPassword) => request('POST', '/auth/password', { currentPassword, newPassword }),
+  twoFactorSetup: () => request('POST', '/auth/2fa/setup'),
+  twoFactorEnable: (code) => request('POST', '/auth/2fa/enable', { code }),
+  twoFactorDisable: (password, code) => request('POST', '/auth/2fa/disable', { password, code }),
   signup: (email, password, displayName) =>
     request('POST', '/auth/signup', displayName ? { email, password, displayName } : { email, password }),
   me: () => request('GET', '/auth/me'),
-  listDocs: async () => asList(await request('GET', '/documents')),
-  createDoc: (title) => request('POST', '/documents', { title, content: '' }),
-  deleteDoc: (id) => request('DELETE', `/documents/${id}`),
+  listDocs: async () => asList(await request('GET', '/documents')).map(normalizeDoc),
+  listTrash: async () => asList(await request('GET', '/documents/trash')).map(normalizeDoc),
+  createDoc: (title, description = '') => request('POST', '/documents', { title, content: '', description }),
+  updateDoc: (id, fields) => request('PATCH', `/documents/${id}`, fields), // {title?, description?}
+  duplicateDoc: (id) => request('POST', `/documents/${id}/duplicate`),
+  starDoc: (id, on) => request(on ? 'PUT' : 'DELETE', `/documents/${id}/star`),
+  deleteDoc: (id) => request('DELETE', `/documents/${id}`), // moves to trash
+  restoreDoc: (id) => request('POST', `/documents/${id}/restore`),
+  purgeDoc: (id) => request('DELETE', `/documents/${id}/permanent`),
+  members: async (id) => asList(await request('GET', `/documents/${id}/members`)),
+  removeMember: (id, userId) => request('DELETE', `/documents/${id}/members/${userId}`),
   share: (id, email, role) => request('POST', `/documents/${id}/members`, { email, role }),
   listVersions: async (id) => asList(await request('GET', `/documents/${id}/versions`)),
   getVersion: (id, vid) => request('GET', `/documents/${id}/versions/${vid}`),
