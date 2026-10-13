@@ -31,7 +31,7 @@ export default function Sidebar({
           <span className="grow">Collab Editor</span>
           <button className="icon-btn" onClick={onClose} aria-label="Close documents menu" title="Close menu"><Close /></button>
         </div>
-        <button className="btn-primary wide" onClick={onNew}><Plus /> New document</button>
+        <button className="btn-primary wide" onClick={onNew} title="New document (Alt+Shift+N). Also Alt+Shift+D duplicate, +R rename, +S star, +O menu"><Plus /> New document</button>
         <label className="search">
           <Search />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or description" aria-label="Search documents" />

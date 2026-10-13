@@ -48,6 +48,8 @@ export function openSocket(docId, token, handlers) {
     // Live caret / selection. anchor = where the selection started, head = the caret.
     cursor: (anchor, head, revision) =>
       ws.send(JSON.stringify({ type: 'cursor', data: { anchor, head, revision } })),
+    // "I am typing" / "I stopped". Server drops it for viewers.
+    typing: (on) => ws.send(JSON.stringify({ type: 'typing', data: { typing: !!on } })),
     // Live mouse pointer. x, y are fractions (0 to 1) of the editor box.
     mouse: (x, y) => ws.send(JSON.stringify({ type: 'mouse', data: { x, y } })),
     close: (code = 1000) => ws.close(code),

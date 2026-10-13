@@ -9,6 +9,7 @@ public final class LiveDocument {
 
   private final UUID id;
   private final OtDocument ot;
+  private final String epoch = UUID.randomUUID().toString();
 
   int refs; // LiveDocuments ke map.compute ke andar hi badalta hai
 
@@ -26,6 +27,15 @@ public final class LiveDocument {
 
   public UUID id() {
     return id;
+  }
+
+  /**
+   * Har baar document memory mein load hone par naya. Client ise yaad rakhta hai: epoch badla matlab
+   * server restart hua (ya document dobara load hua), aur jo edits save nahi hue the unhe client
+   * wapas bhej sakta hai.
+   */
+  public String epoch() {
+    return epoch;
   }
 
   public OtDocument ot() {

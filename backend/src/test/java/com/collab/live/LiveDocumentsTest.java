@@ -213,4 +213,55 @@ class LiveDocumentsTest {
     assertThat(db.versions(doc).get(0).content()).isEqualTo("current");
     assertThat(live.openCount()).isZero();
   }
+
+  /** Publisher that also records "saved" notices (the lambda used elsewhere ignores them). */
+  private static final class RecordingPublisher implements LiveDocuments.Publisher {
+    final List<Integer> savedRevisions = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Override
+    public void publish(UUID documentId, UUID fromUserId, OtDocument.Applied applied) {}
+
+    @Override
+    public void saved(UUID documentId, int revision) {
+      savedRevisions.add(revision);
+    }
+  }
+
+  @Test
+  void savingTellsClientsWhichRevisionIsNowInTheDatabase() throws Exception {
+    db.contents.put(doc, "");
+    RecordingPublisher pub = new RecordingPublisher();
+    live =
+        new LiveDocuments(
+            db,
+            pub,
+            new LiveDocuments.Settings(
+                Duration.ofMillis(50), Duration.ofMillis(500), Duration.ZERO, 100));
+    LiveDocument d = live.acquire(doc);
+
+    type(d, 0, "a");
+    type(d, 1, "b");
+    live.edited(d);
+
+    assertThat(waitUntil(() -> !pub.savedRevisions.isEmpty())).isTrue();
+    assertThat(pub.savedRevisions.get(pub.savedRevisions.size() - 1)).isEqualTo(2);
+  }
+
+  @Test
+  void noEditMeansNoSavedNotice() throws Exception {
+    db.contents.put(doc, "x");
+    RecordingPublisher pub = new RecordingPublisher();
+    live =
+        new LiveDocuments(
+            db,
+            pub,
+            new LiveDocuments.Settings(
+                Duration.ofMillis(20), Duration.ofMillis(100), Duration.ZERO, 100));
+    LiveDocument d = live.acquire(doc);
+
+    live.edited(d); // scheduled, but the revision did not change
+    Thread.sleep(150);
+
+    assertThat(pub.savedRevisions).isEmpty();
+  }
 }

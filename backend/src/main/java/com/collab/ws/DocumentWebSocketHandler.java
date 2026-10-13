@@ -30,10 +30,11 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
  * Asli kaam yahan: connect, message, disconnect.
  *
  * <p>Client -> Server: {"type":"op","data":{"baseRevision":N,"ops":[...]}} | {"type":"ping"} |
- * {"type":"cursor","data":{"anchor":N,"head":N}} | {"type":"mouse","data":{"x":0..1,"y":0..1}}
+ * {"type":"cursor","data":{"anchor":N,"head":N}} | {"type":"mouse","data":{"x":0..1,"y":0..1}} |
+ * {"type":"typing","data":{"typing":true|false}}
  *
  * <p>Server -> Client: joined, presence_join, presence_leave, presence_update, access_changed, op,
- * ack, cursor, mouse, pong, error
+ * ack, cursor, mouse, typing, title_changed, saved, pong, error
  *
  * <p>Step 5: edits OT se merge hote hain. Step 6: document ki state {@link LiveDocuments} sambhalta
  * hai (pehla user aaye to DB se load, edits ke baad debounced save, aakhri user jaye to flush).
@@ -141,7 +142,8 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
                     "you", me.info(),
                     "peers", alreadyHere,
                     "text", snap.text(),
-                    "revision", snap.revision())));
+                    "revision", snap.revision(),
+                    "epoch", live.epoch())));
       }
     } catch (RuntimeException e) {
       rooms.leave(me);
@@ -193,6 +195,7 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
       case "op" -> handleOp(me, root.get("data"));
       case "cursor" -> handleCursor(me, root.get("data"));
       case "mouse" -> handleMouse(me, root.get("data"));
+      case "typing" -> handleTyping(me, root.get("data"));
       default -> sendError(me, "UNKNOWN_TYPE", "Ye message type supported nahi hai: " + type);
     }
   }
@@ -283,6 +286,24 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
         Envelope.of("mouse", Map.<String, Object>of("from", me.user().id(), "x", x, "y", y)));
   }
 
+  /**
+   * "X is typing": sirf wo bhej sakta hai jo edit kar sakta hai (VIEWER ka typing indicator jhootha
+   * hota). Na OT, na DB. Galat message chupchap drop hota hai. Client {@code false} bhulaye to
+   * receiver ka timeout use hata deta hai.
+   */
+  private void handleTyping(Peer me, JsonNode data) {
+    if (!me.access().canEdit() || data == null || !data.path("typing").isBoolean()) {
+      return;
+    }
+    broadcast(
+        me.documentId(),
+        me,
+        Envelope.of(
+            "typing",
+            Map.<String, Object>of(
+                "from", me.user().id(), "typing", data.get("typing").asBoolean())));
+  }
+
   @Override
   public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
     ClusterCoordinator cl = cluster;
@@ -319,6 +340,15 @@ public class DocumentWebSocketHandler extends TextWebSocketHandler {
         log.info("[ws] {} ka role doc {} par ab {}", p.user().displayName(), documentId, newAccess);
       }
     }
+  }
+
+  /** Title badla (REST se): room ke sab logon ko live bhejo, badalne wale ko bhi. */
+  public void documentRenamed(UUID documentId, String title) {
+    if (title == null) {
+      return;
+    }
+    broadcast(
+        documentId, null, Envelope.of("title_changed", Map.<String, Object>of("title", title)));
   }
 
   /** Document delete hua: memory se bina save kiye hatao aur sab ko band karo. */

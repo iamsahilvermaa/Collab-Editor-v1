@@ -2,6 +2,7 @@ package com.collab.ws;
 
 import com.collab.document.AccessChangedEvent;
 import com.collab.document.DocumentDeletedEvent;
+import com.collab.document.DocumentRenamedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -65,6 +66,20 @@ public class AccessChangeListener {
       }
     } catch (RuntimeException e) {
       log.error("[ws] delete lagu nahi hua doc {}: {}", event.documentId(), e.getMessage());
+    }
+  }
+
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+  public void onDocumentRenamed(DocumentRenamedEvent event) {
+    try {
+      ClusterCoordinator cl = coordinator();
+      if (cl != null) {
+        cl.publishDocumentRenamed(event.documentId(), event.title());
+      } else {
+        handler.documentRenamed(event.documentId(), event.title());
+      }
+    } catch (RuntimeException e) {
+      log.error("[ws] rename lagu nahi hua doc {}: {}", event.documentId(), e.getMessage());
     }
   }
 }

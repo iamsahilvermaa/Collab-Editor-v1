@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node src/ot/simulation.test.mjs && node src/editing/format.test.mjs && node src/editing/history.test.mjs && node src/editing/find.test.mjs && node src/docs/listing.test.mjs"
+    "test": "node src/ot/simulation.test.mjs && node src/editing/format.test.mjs && node src/editing/history.test.mjs && node src/editing/find.test.mjs && node src/docs/listing.test.mjs && node src/editing/merge.test.mjs && node src/editing/reconnect.test.mjs && node src/editing/typing.test.mjs && node src/editing/restart.test.mjs"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

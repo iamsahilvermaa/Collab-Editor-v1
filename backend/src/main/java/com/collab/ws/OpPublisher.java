@@ -41,4 +41,17 @@ public class OpPublisher implements LiveDocuments.Publisher {
     }
     PeerFanout.deliver(rooms.peers(documentId), null, json, log);
   }
+
+  /** "saved {revision}": is revision tak ka text DB mein hai. Sirf khabar, OT par asar nahi. */
+  @Override
+  public void saved(UUID documentId, int revision) {
+    try {
+      String json =
+          mapper.writeValueAsString(
+              Envelope.of("saved", java.util.Map.<String, Object>of("revision", revision)));
+      PeerFanout.deliver(rooms.peers(documentId), null, json, log);
+    } catch (JsonProcessingException e) {
+      throw new IllegalStateException("JSON banane mein error", e);
+    }
+  }
 }

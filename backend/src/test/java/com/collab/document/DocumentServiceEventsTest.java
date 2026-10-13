@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
+import com.collab.document.dto.UpdateDocumentRequest;
 import com.collab.user.User;
 import com.collab.user.UserRepository;
 import java.util.Optional;
@@ -38,6 +39,7 @@ class DocumentServiceEventsTest {
     ReflectionTestUtils.setField(doc, "id", docId);
     when(documents.findById(docId)).thenReturn(Optional.of(doc));
     when(members.save(any(DocumentMember.class))).thenAnswer(i -> i.getArgument(0));
+    when(documents.saveAndFlush(any(Document.class))).thenAnswer(i -> i.getArgument(0));
     User target = new User("other@example.com", "Other", "hash");
     ReflectionTestUtils.setField(target, "id", otherId);
     when(users.findByEmail("other@example.com")).thenReturn(Optional.of(target));
@@ -98,5 +100,20 @@ class DocumentServiceEventsTest {
     }
 
     verify(events, never()).publishEvent(any(Object.class));
+  }
+
+  @Test
+  void renamePublishesNewTitle() {
+    service.update(owner, docId, new UpdateDocumentRequest("New title", null, null));
+
+    verify(events).publishEvent(new DocumentRenamedEvent(docId, "New title"));
+  }
+
+  @Test
+  void updateWithoutTitleChangePublishesNoRename() {
+    service.update(owner, docId, new UpdateDocumentRequest("Title", null, null)); // same title
+    service.update(owner, docId, new UpdateDocumentRequest(null, "new body", null)); // content only
+
+    verify(events, never()).publishEvent(any(DocumentRenamedEvent.class));
   }
 }

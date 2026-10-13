@@ -106,6 +106,7 @@ public class DocumentService {
     if (request.version() != null && !request.version().equals(doc.getVersion())) {
       throw new VersionConflictException();
     }
+    String oldTitle = doc.getTitle();
     if (request.title() != null) {
       doc.setTitle(request.title().trim());
     }
@@ -119,6 +120,9 @@ public class DocumentService {
       doc = documents.saveAndFlush(doc);
     } catch (ObjectOptimisticLockingFailureException e) {
       throw new VersionConflictException();
+    }
+    if (!java.util.Objects.equals(oldTitle, doc.getTitle())) {
+      events.publishEvent(new DocumentRenamedEvent(documentId, doc.getTitle())); // live titles
     }
     return DocumentResponse.of(doc, held.access());
   }

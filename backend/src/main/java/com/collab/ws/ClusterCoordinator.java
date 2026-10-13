@@ -358,6 +358,7 @@ public class ClusterCoordinator {
             handler.accessChanged(
                 m.documentId(), m.userId(), m.access() == null ? null : Access.valueOf(m.access()));
         case DELETED -> handler.documentDeleted(m.documentId());
+        case RENAMED -> handler.documentRenamed(m.documentId(), m.payload());
         default -> log.debug("[cluster] admin message ignore: {}", m.type());
       }
     } catch (RuntimeException e) {
@@ -479,6 +480,10 @@ public class ClusterCoordinator {
 
   public void publishDocumentDeleted(UUID documentId) {
     bus.broadcastAdmin(ClusterMessage.documentDeleted(documentId));
+  }
+
+  public void publishDocumentRenamed(UUID documentId, String title) {
+    bus.broadcastAdmin(ClusterMessage.documentRenamed(documentId, title));
   }
 
   /** Restore ka document kisi aur server par khula hai to wahan bhej do. True = bhej diya. */

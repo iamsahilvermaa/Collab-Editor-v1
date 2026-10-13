@@ -22,6 +22,8 @@ as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage)
 - `src/protocol.js`   WebSocket + message shapes (only place with field-name guesses)
 - `src/editing/format.js`  pure text-formatting helpers used by the toolbar (+ `format.test.mjs`)
 - `src/editing/history.js`  undo/redo that stays correct while others type (+ `history.test.mjs`)
+- `src/editing/durable.js`  remembers what the server has saved (`saved` + `epoch`) and, after a server restart, puts back accepted edits the server forgot (+ `restart.test.mjs`: 600 randomized runs with crashes)
+- `src/editing/typing.js`  "X is typing" sender (throttled, idle stop) and expiry of other people's signals (+ `typing.test.mjs`)
 - `src/editing/find.js`  find / replace helpers (+ `find.test.mjs`)
 - `src/editing/viewPrefs.js`  font, size, zoom, line spacing, alignment, direction, spell check; saved per browser
 - `src/components/Toolbar.jsx`  ribbon with 4 tabs (Home, Insert, Edit, View)
@@ -46,5 +48,7 @@ as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage)
 - Undo/redo is per person: it only reverts your own edits and keeps what others typed. It is cleared when the connection is re-established.
 - No comments or AI panel.
 - If your role is not found in the `joined` message, the page lets you try editing and the server still enforces permissions. Open the browser console: the `joined` message is logged as `[collab] joined`.
-- After a dropped connection, unconfirmed edits are discarded (the user is told).
+- After a dropped connection, unconfirmed edits are kept and merged back in (`editing/merge.js`).
+- If the server crashes before saving, the edits it had accepted are still on screen in every connected browser; on reconnect the first browser puts them back (`editing/durable.js`). Limits: edits are lost only if no browser that saw them is still open, and when two browsers restore at the same moment the same line can appear twice (reconnects are spread out with random delay to make this rare).
+- Title changes are pushed live (`title_changed`); description changes are not.
 

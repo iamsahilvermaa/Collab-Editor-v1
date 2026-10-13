@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
 import Login from './components/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
@@ -8,6 +8,7 @@ import DocDetailsModal from './components/DocDetailsModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import Toasts from './components/Toasts.jsx';
 import { File, Menu } from './components/Icons.jsx';
+import { clearUserDrafts, hasAnyDraft } from './editing/merge.js';
 
 const isMobile = () => window.matchMedia('(max-width: 860px)').matches;
 
@@ -19,6 +20,8 @@ export default function App() {
   const [details, setDetails] = useState(null); // doc being renamed / described
   const [active, setActive] = useState(null); // {id, title, role}
   const [me, setMe] = useState(null);
+  const meRef = useRef(null); // read by logout without making it change whenever `me` loads
+  meRef.current = me;
   const [toasts, setToasts] = useState([]);
   const [navOpen, setNavOpen] = useState(() => !isMobile()); // desktop: open, phone: closed
   const [newOpen, setNewOpen] = useState(false);
@@ -31,6 +34,14 @@ export default function App() {
   }, []);
 
   const logout = useCallback((msg) => {
+    // Explicit sign-out (no message): unsaved local copies must not stay on a shared computer, so ask first.
+    // Session expiry (a message) keeps them, so the work is recovered after signing in again.
+    const meNow = meRef.current;
+    if (typeof msg !== 'string' && meNow?.id) {
+      if (hasAnyDraft(meNow.id) && !confirm('You have changes that are not saved to the server yet. Sign out and discard them?')) return;
+      const uid = meNow.id;
+      setTimeout(() => clearUserDrafts(uid), 100); // after the editor unmounted (it writes a last copy)
+    }
     setToken(null); setTok(null); setActive(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
     if (typeof msg === 'string' && msg) toast(msg, 'warn');
   }, [toast]);
@@ -138,8 +149,41 @@ export default function App() {
     } catch (err) { guard(err); }
   };
 
+  // Someone renamed the open document: every connected person sees the new title at once.
+  const remoteTitle = useCallback((id, title) => {
+    setDocs((l) => l && l.map((x) => (x.id === id ? { ...x, title } : x)));
+    setActive((a) => (a && a.id === id ? { ...a, title } : a));
+  }, []);
+
   // The editor shows the live list entry (so renames and stars appear at once).
   const activeDoc = active ? { ...active, ...(docs || []).find((x) => x.id === active.id) } : null;
+
+  // File shortcuts: Alt+Shift + key. Plain Alt+letter opens browser menus (Alt+D = address bar, Alt+S = History),
+  // and Ctrl+N / Ctrl+O belong to the browser. We match on the physical key (e.code) so layouts and macOS Option work.
+  const shortcutRef = useRef(null);
+  shortcutRef.current = (code) => {
+    const doc = activeDoc;
+    const table = {
+      KeyN: () => setNewOpen(true),
+      KeyO: () => setNavOpen((o) => !o),
+      KeyD: () => doc && duplicate(doc),
+      KeyR: () => doc && doc.role !== 'VIEWER' && setDetails(doc),
+      KeyS: () => doc && star(doc),
+    };
+    const run = table[code];
+    if (!run) return false;
+    run();
+    return true;
+  };
+  useEffect(() => {
+    if (!token) return undefined;
+    const onKey = (e) => {
+      if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
+      if (shortcutRef.current(e.code)) { e.preventDefault(); e.stopPropagation(); }
+    };
+    window.addEventListener('keydown', onKey, true); // capture: runs before the text box or the browser's own handling
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [token]);
 
   if (!token) {
     return (<><Login onLogin={(t) => { setToken(t); setTok(t); }} /><Toasts items={toasts} /></>);
@@ -158,7 +202,7 @@ export default function App() {
           <Editor
             key={active.id} doc={activeDoc} token={token} onExit={exit} onLogout={logout}
             toast={toast} onToggleNav={() => setNavOpen((o) => !o)} onDelete={remove}
-            onDetails={setDetails} onStar={star}
+            onDetails={setDetails} onStar={star} onTitle={remoteTitle}
           />
         ) : (
           <div className="empty">
@@ -166,7 +210,7 @@ export default function App() {
             <span className="logo big"><File /></span>
             <h1>Pick a document to start writing</h1>
             <p className="muted">Open one from the list, or create a new document and invite someone to type in it with you.</p>
-            <button className="btn-primary" onClick={() => setNewOpen(true)}>New document</button>
+            <button className="btn-primary" onClick={() => setNewOpen(true)} title="New document (Alt+Shift+N)">New document</button>
           </div>
         )}
       </main>

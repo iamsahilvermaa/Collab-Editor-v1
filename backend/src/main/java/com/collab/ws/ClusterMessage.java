@@ -40,7 +40,8 @@ public record ClusterMessage(
     CLOSE,
     RESTORE,
     ACCESS,
-    DELETED
+    DELETED,
+    RENAMED
   }
 
   ClusterMessage withSender(String sender, long sequence) {
@@ -134,5 +135,12 @@ public record ClusterMessage(
   static ClusterMessage documentDeleted(UUID documentId) {
     return new ClusterMessage(
         Type.DELETED, null, null, null, null, documentId, null, null, null, null, null, null, null);
+  }
+
+  /** Title badla: naya title {@code payload} mein jata hai. */
+  static ClusterMessage documentRenamed(UUID documentId, String title) {
+    return new ClusterMessage(
+        Type.RENAMED, null, null, null, null, documentId, null, null, null, null, title, null,
+        null);
   }
 }

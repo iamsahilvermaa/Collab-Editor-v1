@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { applyOps, del, diffToOps, transformIndex } from '../ot/ot.js';
 import { OtClient } from '../ot/client.js';
+import {
+  BEAT_MS, beatDraft, chooseBase, clearDraft, draftKey, findOrphanDrafts, rebaseLocal, releaseDraft, writeDraft,
+} from '../editing/merge.js';
 import { CLOSE, normUser, openSocket, usersFromJoined } from '../protocol.js';
 import Avatar from './Avatar.jsx';
 import CursorLayer from './CursorLayer.jsx';
@@ -8,21 +11,23 @@ import MouseLayer from './MouseLayer.jsx';
 import ShareModal from './ShareModal.jsx';
 import SidePanel from './SidePanel.jsx';
 import Toolbar from './Toolbar.jsx';
-import ImageModal from './ImageModal.jsx';
 import FindBar from './FindBar.jsx';
 import FindLayer from './FindLayer.jsx';
-import { ACTIONS, applyFormat, counts, headingAt, headingsIn, insertImage, insertText, sampleFormat } from '../editing/format.js';
+import { ACTIONS, headingAt, insertText } from '../editing/format.js';
 import { UndoHistory, invert } from '../editing/history.js';
 import { findMatches, nextIndex, replaceOps } from '../editing/find.js';
 import { loadView, saveView, viewStyle } from '../editing/viewPrefs.js';
 import { Bolt, Copy, Crown, Download, Eye, Menu, Panel, Pencil, Share, Star, Trash } from './Icons.jsx';
 import { fmtWhen } from '../docs/listing.js';
+import { DurableTracker } from '../editing/durable.js';
+import { TypingSender, activeTypers, pruneTypers, typingLabel } from '../editing/typing.js';
 
 const RETRY_MS = [500, 1000, 2000, 4000, 8000];
 const ROLE_ICON = { OWNER: Crown, EDITOR: Pencil, VIEWER: Eye };
+const STALL_MS = 8000; // an edit unconfirmed this long counts as stuck
 const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 
-export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNav, onDelete, onDetails, onStar }) {
+export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNav, onDelete, onDetails, onStar, onTitle }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('connecting'); // connecting | online | offline
   const [role, setRole] = useState(null);
@@ -46,8 +51,12 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const [hist, setHist] = useState({ undo: 0, redo: 0 }); // how many undo / redo steps exist
   const [find, setFind] = useState(null); // null = closed, else {query, replace, matchCase, showReplace, index, focus}
   const [reveal, setReveal] = useState(0); // bumps when the user jumps to a match
-  const [painter, setPainter] = useState(null); // copied marks for the format painter
-  const [imageOpen, setImageOpen] = useState(false);
+  const [ready, setReady] = useState(false); // first join done: the text box can take input (also while offline)
+  const [unsynced, setUnsynced] = useState(false); // I have edits the server has not confirmed
+  const [stalled, setStalled] = useState(false); // an edit has been waiting for the server too long
+  const [draftFailed, setDraftFailed] = useState(false); // could not keep a copy on this device
+  const [typers, setTypers] = useState({}); // userId -> time of the last "typing" signal
+  const [held, setHeld] = useState(null); // my edits that could not be re-applied (I lost edit rights)
 
   const wasPending = useRef(false);
   useEffect(() => {
@@ -56,6 +65,10 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   }, [pending]);
 
   const textRef = useRef('');
+  const baseRef = useRef(''); // the text the server last confirmed to me (everything else is mine, unsaved)
+  const tabId = useRef(Math.random().toString(36).slice(2, 10));
+  const draftTimer = useRef(null);
+  const pendingSince = useRef(0);
   const clientRef = useRef(null);
   const sockRef = useRef(null);
   const taRef = useRef(null);
@@ -73,10 +86,17 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const usersRef = useRef([]);
   const histRef = useRef(null);
   if (!histRef.current) histRef.current = new UndoHistory();
+  const trackerRef = useRef(null); // DurableTracker: what the server has saved, so a server crash cannot eat accepted edits
+  const typingRef = useRef(null); // TypingSender: tells others when I type
+  if (!typingRef.current) {
+    typingRef.current = new TypingSender({ send: (on) => { const k = sockRef.current; if (k?.open) k.typing(on); } });
+  }
   const actRef = useRef(null); // always the latest runAction, for native event listeners
   usersRef.current = users;
   const cb = useRef({});
-  cb.current = { onExit, onLogout, toast };
+  cb.current = { onExit, onLogout, toast, onTitle };
+  const titleRef = useRef(doc.title);
+  titleRef.current = doc.title; // the socket handler outlives renders, so it reads the title from here
 
   const addEvent = useCallback((t) => {
     setEvents((e) => [{ id: Math.random(), t, at: new Date() }, ...e].slice(0, 60));
@@ -87,7 +107,8 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const roleKnown = !!role;
   const canEdit = !roleKnown || role === 'OWNER' || role === 'EDITOR';
   const canShare = !roleKnown || role === 'OWNER';
-  const readOnly = status !== 'online' || !canEdit;
+  // Offline typing is allowed: it is kept on this device and merged when the connection is back.
+  const readOnly = !ready || !canEdit;
 
   // Move other people's carets when the text changes under them.
   const shiftCursors = useCallback((ops, fromId) => {
@@ -126,6 +147,27 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     setHist((h) => (h.undo === u && h.redo === r ? h : { undo: u, redo: r }));
   }, []);
 
+  // ---- Keeping unsaved work: a copy in localStorage while anything is unconfirmed ----
+  // Returns false only when there IS unsaved work and it could not be stored.
+  const flushDraft = useCallback(() => {
+    clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    const uid = meIdRef.current;
+    if (!clientRef.current || uid == null) return true;
+    const key = draftKey(uid, doc.id, tabId.current);
+    const dirty = textRef.current !== baseRef.current;
+    setUnsynced(dirty);
+    if (!dirty) { clearDraft(key); setDraftFailed(false); return true; }
+    const ok = writeDraft(key, { base: baseRef.current, text: textRef.current });
+    setDraftFailed(!ok);
+    return ok;
+  }, [doc.id]);
+
+  const scheduleDraft = useCallback(() => {
+    if (draftTimer.current) return;
+    draftTimer.current = setTimeout(flushDraft, 400);
+  }, [flushDraft]);
+
   const applyRemote = useCallback((ops) => {
     histRef.current.onRemote(ops); // keep my undo steps valid after someone else's edit
     syncHist();
@@ -139,7 +181,8 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     }
     textRef.current = applyOps(textRef.current, ops);
     setText(textRef.current);
-  }, [shiftCursors, syncHist]);
+    scheduleDraft();
+  }, [shiftCursors, syncHist, scheduleDraft]);
 
   useLayoutEffect(() => {
     const ta = taRef.current;
@@ -196,16 +239,35 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     sock.mouse(x, y);
   };
 
-  // Escape cancels the format painter, then closes the floating side panel.
+  // Escape closes the right panel when it floats over the page.
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
-      if (painter) { setPainter(null); return; }
-      if (window.innerWidth <= 1100) setPanelOpen(false);
-    };
+    const onKey = (e) => { if (e.key === 'Escape' && window.innerWidth <= 1100) setPanelOpen(false); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [painter]);
+  }, []);
+
+  // A local change that skips the undo history and the read-only check (used for merged / recovered edits).
+  const applyLocalRaw = useCallback((ops) => {
+    const client = clientRef.current;
+    if (!client || ops.length === 0) return;
+    textRef.current = applyOps(textRef.current, ops);
+    setText(textRef.current);
+    client.localEdit(ops);
+    if (client.pending && !pendingSince.current) pendingSince.current = Date.now();
+    setPending(client.pending);
+    scheduleDraft();
+  }, [scheduleDraft]);
+
+  // Edits left behind by a crash or a closed tab: merge them into the live text, once.
+  const recoverOrphans = useCallback((userId) => {
+    let merged = 0;
+    for (const d of findOrphanDrafts(userId, doc.id, tabId.current)) {
+      const ops = d.text === textRef.current ? [] : rebaseLocal(d.base, d.text, textRef.current);
+      if (ops.length) { applyLocalRaw(ops); merged++; }
+      clearDraft(d.key);
+    }
+    if (merged) cb.current.toast('Recovered unsaved changes from an earlier session.', 'ok');
+  }, [doc.id, applyLocalRaw]);
 
   const connect = useCallback(() => {
     if (disposed.current) return;
@@ -217,42 +279,82 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
         switch (type) {
           case 'joined': {
             console.debug('[collab] joined', data);
-            if (client?.pending) cb.current.toast('Connection dropped. Edits that were not confirmed were discarded.', 'warn');
             const self = normUser(data.you);
             let list = usersFromJoined(data);
             if (self && !list.some((u) => u.id === self.id)) list = [self, ...list];
             const mine = list.find((u) => u.id === self?.id);
             const r = data.you?.access ?? data.you?.role ?? mine?.role ?? doc.role ?? null;
-            textRef.current = data.text ?? '';
-            setText(textRef.current);
+            const roleNow = r ? String(r).toUpperCase() : null;
+            const mayEdit = !roleNow || roleNow === 'OWNER' || roleNow === 'EDITOR';
+            const serverText = data.text ?? '';
+            // What I had on screen but the server never confirmed (typed offline, or the link dropped mid-save).
+            const local = textRef.current;
+            const lastBase = client ? chooseBase(baseRef.current, client.inflight, serverText) : serverText;
+            // Did the server restart and forget edits it had accepted from me? Then put them back.
+            const restoreOps = mayEdit && client && trackerRef.current
+              ? trackerRef.current.restartOps({ serverEpoch: data.epoch, serverRevision: data.revision ?? 0, myRevision: client.revision, serverText, local })
+              : null;
+            if (client && trackerRef.current && data.epoch != null && trackerRef.current.epoch === data.epoch && !trackerRef.current.off) trackerRef.current.resync(serverText, data.revision ?? 0);
+            else trackerRef.current = new DurableTracker(serverText, data.revision ?? 0, data.epoch ?? null);
+            const hadUnsynced = !!client && (local !== baseRef.current || restoreOps !== null);
+            meIdRef.current = self?.id ?? null;
+            textRef.current = serverText;
+            baseRef.current = serverText;
+            setText(serverText);
             histRef.current.clear(); // the text was replaced by the server's copy
             syncHist();
             clientRef.current = new OtClient({
               revision: data.revision ?? 0,
-              send: (base, ops) => sock.sendOp(base, ops),
+              send: (base, ops) => { if (sock.open) sock.sendOp(base, ops); }, // offline: kept, merged on the next join
               applyRemote,
             });
+            pendingSince.current = 0;
+            setStalled(false);
             setRevision(data.revision ?? 0);
             setPending(false);
-            setRole(r ? String(r).toUpperCase() : null);
+            setRole(roleNow);
             setMeId(self?.id ?? null);
-            meIdRef.current = self?.id ?? null;
             setCursors({});
             setPointers({});
+            setTypers({});
+            typingRef.current.reset();
             lastSent.current = '';
             setUsers(list);
             setStatus('online');
+            setReady(true);
+            if (hadUnsynced) {
+              if (mayEdit) {
+                applyLocalRaw(restoreOps !== null ? restoreOps : rebaseLocal(lastBase, local, serverText));
+                cb.current.toast(restoreOps !== null && restoreOps.length > 0
+                  ? 'The server restarted and had not saved your latest changes. They were restored.'
+                  : 'Back online. Your unsaved changes were merged into the document.', restoreOps !== null && restoreOps.length > 0 ? 'warn' : 'ok');
+              } else {
+                // Edit rights are gone: never drop the text, keep it and let the person copy it.
+                setHeld({ text: local });
+                writeDraft(draftKey(self.id, doc.id, `${tabId.current}h`), { base: lastBase, text: local });
+                cb.current.toast('You can no longer edit this document. Your unsent changes are kept below.', 'warn');
+              }
+            }
+            if (mayEdit && self?.id != null) recoverOrphans(self.id);
+            flushDraft();
             break;
           }
           case 'ack':
-            client?.onAck(data.revision);
-            setPending(!!client?.pending);
+            if (client) {
+              if (client.inflight) { baseRef.current = applyOps(baseRef.current, client.inflight); trackerRef.current?.onOp(data.revision, client.inflight); } // now confirmed
+              client.onAck(data.revision);
+              pendingSince.current = client.pending ? Date.now() : 0;
+              setPending(client.pending);
+              setStalled(false);
+              if (client.pending) scheduleDraft(); else flushDraft();
+            }
             setRevision(data.revision);
             scheduleCursor();
             break;
           case 'op':
             fromRef.current = data.from;
             client?.onRemote(data.revision, data.ops);
+            if (client) { baseRef.current = applyOps(baseRef.current, data.ops); trackerRef.current?.onOp(data.revision, data.ops); } // the server's own text moved on
             fromRef.current = null;
             setRevision(data.revision);
             setLastEditor(nameOf(data.from));
@@ -263,6 +365,25 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
             const len = textRef.current.length;
             const clamp = (n) => Math.max(0, Math.min(len, Number.isFinite(n) ? n : 0));
             setCursors((c) => ({ ...c, [id]: { id, anchor: clamp(data.anchor), head: clamp(data.head ?? data.anchor) } }));
+            break;
+          }
+          case 'saved': // the server wrote everything up to this revision to the database
+            trackerRef.current?.onSaved(data.revision);
+            break;
+          case 'typing': {
+            const id = data.from;
+            if (id == null || id === meIdRef.current) break;
+            setTypers((m) => {
+              if (data.typing === false) { if (!(id in m)) return m; const n = { ...m }; delete n[id]; return n; }
+              return { ...m, [id]: Date.now() };
+            });
+            break;
+          }
+          case 'title_changed': {
+            const t = typeof data.title === 'string' ? data.title : null;
+            if (t == null) break;
+            if (t !== titleRef.current) addEvent(`Title changed to "${t}"`);
+            cb.current.onTitle?.(doc.id, t);
             break;
           }
           case 'mouse': {
@@ -286,6 +407,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
             addEvent(`${nameOf(id)} left`);
             setCursors((c) => { const n = { ...c }; delete n[id]; return n; });
             setPointers((p) => { const n = { ...p }; delete n[id]; return n; });
+            setTypers((m) => { if (!(id in m)) return m; const n = { ...m }; delete n[id]; return n; });
             setUsers((l) => l.filter((x) => x.id !== id));
             break;
           }
@@ -321,16 +443,22 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
       onClose: (code) => {
         if (disposed.current) return;
         setStatus('offline');
+        typingRef.current.reset();
+        setTypers({});
+        flushDraft();
         if (code === CLOSE.TOKEN_EXPIRED) return cb.current.onLogout('Your session expired. Sign in again to continue.');
         if (code === CLOSE.ACCESS_REMOVED) return cb.current.onExit('You no longer have access to that document.');
         if (code === CLOSE.DOC_GONE) return cb.current.onExit('That document was deleted.');
-        const delay = code === CLOSE.RATE_LIMITED ? 5000 : RETRY_MS[Math.min(attempt.current++, RETRY_MS.length - 1)];
+        const base = code === CLOSE.RATE_LIMITED ? 5000 : RETRY_MS[Math.min(attempt.current++, RETRY_MS.length - 1)];
+        // Random spread: after a server restart everyone reconnects at once, and two browsers restoring
+        // the same lost lines at the same instant would each add them (a duplicate line).
+        const delay = base + Math.random() * Math.min(base, 1500);
         retryTimer.current = setTimeout(connect, delay);
       },
     });
     sockRef.current = sock;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc.id, token, applyRemote, addEvent, scheduleCursor]);
+  }, [doc.id, token, applyRemote, addEvent, scheduleCursor, applyLocalRaw, recoverOrphans, flushDraft, scheduleDraft]);
 
   useEffect(() => {
     disposed.current = false;
@@ -342,9 +470,45 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
       clearTimeout(retryTimer.current);
       clearTimeout(cursorTimer.current);
       cursorTimer.current = null;
+      typingRef.current.stop(); // tell others before the socket goes
       sockRef.current?.close();
     };
   }, [connect]);
+
+  // A "typing" signal that is not refreshed expires by itself (the "stopped" message can get lost).
+  const anyTypers = Object.keys(typers).length > 0;
+  useEffect(() => {
+    if (!anyTypers) return undefined;
+    const t = setInterval(() => setTypers((m) => pruneTypers(m)), 1000);
+    return () => clearInterval(t);
+  }, [anyTypers]);
+  const typingNames = activeTypers(typers).map((id) => nameOf(id));
+
+  // Draft heartbeat, stuck-save watchdog, and last-moment save when the page goes away.
+  useEffect(() => {
+    const key = () => (meIdRef.current != null ? draftKey(meIdRef.current, doc.id, tabId.current) : null);
+    const beat = setInterval(() => { const k = key(); if (k) beatDraft(k); }, BEAT_MS);
+    const watch = setInterval(() => {
+      const c = clientRef.current;
+      const stuck = !!c && c.pending && sockRef.current?.open && pendingSince.current && Date.now() - pendingSince.current > STALL_MS;
+      setStalled(!!stuck);
+    }, 1000);
+    const release = () => { const k = key(); if (k) releaseDraft(k); };
+    const onUnload = (e) => {
+      if (!flushDraft()) { e.preventDefault(); e.returnValue = ''; } // no local copy possible: ask before leaving
+      release();
+    };
+    window.addEventListener('beforeunload', onUnload);
+    window.addEventListener('pagehide', release);
+    return () => {
+      window.removeEventListener('beforeunload', onUnload);
+      window.removeEventListener('pagehide', release);
+      clearInterval(beat);
+      clearInterval(watch);
+      flushDraft(); // leaving the document: anything unsaved stays on the device
+      release();
+    };
+  }, [doc.id, flushDraft]);
 
   // Every local change (typing, toolbar, undo, replace...) goes through here, so it is sent
   // to the server as OT ops and other people's carets are moved correctly.
@@ -360,8 +524,11 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     if (opts.sel) selRef.current = { s: Math.min(opts.sel.s, next.length), e: Math.min(opts.sel.e, next.length) };
     setText(next);
     client.localEdit(ops);
+    typingRef.current.touch(); // commitOps = typing, toolbar, undo, replace: all my own edits
     shiftCursors(ops, null);
+    if (client.pending && !pendingSince.current) pendingSince.current = Date.now();
     setPending(client.pending);
+    scheduleDraft();
     const h = histRef.current;
     if (opts.mode === 'undo') h.pushRedo(inverse);
     else if (opts.mode === 'redo') h.pushUndo(inverse);
@@ -533,19 +700,6 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
       case 'find': openFind(false); return;
       case 'replace': openFind(true); return;
       case 'print': printDocument(); return;
-      case 'image': if (!readOnly) setImageOpen(true); return;
-      case 'painter': {
-        if (readOnly) return;
-        if (painter) { setPainter(null); return; }
-        const fmt = sampleFormat(textRef.current, ta.selectionStart, ta.selectionEnd);
-        if (!fmt.marks.length && !fmt.heading && !fmt.list) {
-          toast('Select formatted text, then click Format painter', 'info');
-          return;
-        }
-        setPainter(fmt);
-        toast('Select the text to paint, or press Esc to cancel', 'info');
-        return;
-      }
       default:
     }
     const fn = ACTIONS[name];
@@ -556,35 +710,11 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   };
   actRef.current = runAction;
 
-  const paintSelection = () => {
-    if (!painter || readOnly) return;
-    const ta = taRef.current;
-    if (!ta) return;
-    ta.focus();
-    const out = applyFormat(textRef.current, ta.selectionStart, ta.selectionEnd, painter);
-    commit(out.text, { s: out.start, e: out.end });
-    setPainter(null);
-  };
-
-  const jumpTo = (pos) => {
-    const ta = taRef.current;
-    if (!ta) return;
-    const n = Math.max(0, Math.min(textRef.current.length, pos));
-    ta.focus();
-    ta.setSelectionRange(n, n);
-    const line = textRef.current.slice(0, n).split('\n').length - 1;
-    const cs = getComputedStyle(ta);
-    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.75;
-    ta.scrollTop = Math.max(0, line * lh - 48);
-    setHeading(headingAt(textRef.current, n));
-    setScrollTop(ta.scrollTop);
-  };
-
   const onKeyDown = (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
-    if (e.altKey) { // Ctrl+Alt+0..6 = paragraph style, like Word
-      const level = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6 }[e.code];
+    if (e.altKey) { // Ctrl+Alt+0..3 = paragraph style, like Word
+      const level = { Digit0: 0, Digit1: 1, Digit2: 2, Digit3: 3 }[e.code];
       if (level !== undefined) { e.preventDefault(); runAction(`h${level}`); }
       return;
     }
@@ -616,6 +746,18 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     });
   };
 
+  const retryNow = () => {
+    if (sockRef.current?.open) { sockRef.current.close(4000); return; } // reconnect, then merge
+    clearTimeout(retryTimer.current);
+    attempt.current = 0;
+    connect();
+  };
+  const copyHeld = () => navigator.clipboard?.writeText(held.text).then(() => toast('Your changes were copied', 'ok'), () => toast('Could not copy', 'warn'));
+  const dropHeld = () => {
+    if (meIdRef.current != null) clearDraft(draftKey(meIdRef.current, doc.id, `${tabId.current}h`));
+    setHeld(null);
+  };
+
   const copy = () => navigator.clipboard?.writeText(textRef.current).then(() => toast('Copied to clipboard', 'ok'), () => toast('Could not copy', 'warn'));
   const download = () => {
     const a = document.createElement('a');
@@ -632,8 +774,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     .map((p) => ({ ...p, name: users.find((u) => u.id === p.id)?.name }))
     .filter((p) => p.name);
 
-  const stats = counts(text);
-  const outline = useMemo(() => headingsIn(text), [text]);
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const RoleIcon = ROLE_ICON[role];
   const shown = users.slice(0, 4);
   const more = users.length - shown.length;
@@ -672,13 +813,30 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
       <div className="stage">
         <section className="paper">
-          <Toolbar canEdit={!readOnly} heading={heading} view={view} canUndo={hist.undo > 0} canRedo={hist.redo > 0} painter={painter} onAction={runAction} onView={changeView} />
+          <Toolbar canEdit={!readOnly} heading={heading} view={view} canUndo={hist.undo > 0} canRedo={hist.redo > 0} onAction={runAction} onView={changeView} />
           {find && (
             <FindBar
               find={find} total={matches.length} current={current} canEdit={!readOnly}
               onChange={changeFind} onNext={() => stepMatch(1)} onPrev={() => stepMatch(-1)}
               onReplace={replaceCurrent} onReplaceAll={replaceAll} onClose={closeFind}
             />
+          )}
+          {(held || draftFailed || (status === 'offline' && unsynced) || stalled) && (
+            <div className="banner warn" role="alert">
+              <span className="grow">
+                {held
+                  ? 'You can no longer edit this document, so your unsent changes could not be applied. They are kept on this device.'
+                  : draftFailed
+                    ? 'Your unsaved changes could not be backed up on this device. Stay on this page until they are saved.'
+                    : status === 'offline'
+                      ? 'You are offline. Your changes are kept on this device and will merge when the connection returns.'
+                      : 'Saving is taking longer than usual. Your changes are kept on this device.'}
+              </span>
+              {held && <button className="chip" onClick={copyHeld}>Copy my changes</button>}
+              {held && <button className="chip" onClick={dropHeld}>Discard</button>}
+              {!held && status === 'offline' && <button className="chip" onClick={retryNow}>Retry now</button>}
+              {!held && stalled && <button className="chip" onClick={retryNow}>Retry</button>}
+            </div>
           )}
           <div className="page">
             <div className="page-head">
@@ -694,15 +852,13 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
                 <button className="chip" onClick={download}><Download width={14} height={14} /> Download</button>
               </div>
             </div>
-            <div className={`surface-wrap${painter ? ' painting' : ''}`} style={viewStyle(view)} onMouseMove={onMouseMove}>
+            <div className="surface-wrap" style={viewStyle(view)} onMouseMove={onMouseMove}>
               <textarea
                 ref={taRef}
                 className="surface"
                 value={text}
-                dir={view.dir}
                 onChange={onChange}
                 onKeyDown={onKeyDown}
-                onMouseUp={paintSelection}
                 onScroll={(e) => { setScrollTop(e.target.scrollTop); setScrollH(e.target.scrollHeight); }}
                 readOnly={readOnly}
                 spellCheck={view.spell}
@@ -715,13 +871,12 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
             </div>
           </div>
           <footer className="statusbar">
-            <span className={`sync ${pending ? 'saving' : ''}`}><Bolt width={14} height={14} />{status !== 'online' ? 'Not connected' : pending ? 'Saving…' : 'All changes synced'}</span>
+            <span className={`sync ${pending || unsynced || status !== 'online' ? 'saving' : ''}`}><Bolt width={14} height={14} />{status !== 'online' ? (unsynced ? 'Not connected · changes kept on this device' : 'Not connected') : pending || unsynced ? 'Saving…' : 'All changes synced'}</span>
             {savedAt && <span>Last saved {fmtWhen(savedAt.toISOString())}</span>}
-            <span>{stats.words} {stats.words === 1 ? 'word' : 'words'}</span>
-            <span>{stats.chars} characters</span>
-            <span>{stats.paragraphs} {stats.paragraphs === 1 ? 'paragraph' : 'paragraphs'}</span>
-            <span>{stats.minutes === 0 ? 'Empty' : `${stats.minutes} min read`}</span>
+            <span>{words} {words === 1 ? 'word' : 'words'}</span>
+            <span>{text.length} characters</span>
             <span className="grow" />
+            {typingNames.length > 0 && <span className="typing" role="status" aria-live="polite"><Pencil width={13} height={13} />{typingLabel(typingNames)}</span>}
             {lastEditor && <span>Last edit by {lastEditor}</span>}
             <span>Revision {revision}</span>
           </footer>
@@ -729,25 +884,11 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
         {panelOpen && <div className="scrim side-scrim show" onClick={() => setPanelOpen(false)} />}
         {panelOpen && (
-          <SidePanel tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} headings={outline} onJump={jumpTo} canEdit={canEdit} toast={toast} onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} />
+          <SidePanel tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} canEdit={canEdit} toast={toast} onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} />
         )}
       </div>
 
       {shareOpen && <ShareModal docId={doc.id} onClose={() => setShareOpen(false)} toast={toast} />}
-      {imageOpen && (
-        <ImageModal
-          toast={toast}
-          onClose={() => setImageOpen(false)}
-          onInsert={(opts) => {
-            const ta = taRef.current;
-            if (!ta || readOnly) return;
-            ta.focus();
-            const out = insertImage(textRef.current, ta.selectionStart, ta.selectionEnd, opts);
-            commit(out.text, { s: out.start, e: out.end });
-            setImageOpen(false);
-          }}
-        />
-      )}
     </div>
   );
 }

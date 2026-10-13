@@ -28,17 +28,21 @@ likha". Server N ke baad ke edits ke against use transform karke apply karta hai
 | ------ | --------------------------------- | ------------------- |
 | `op`   | `{baseRevision: int, ops: [Op]}`  | OWNER, EDITOR       |
 | `ping` | -                                 | sab                 |
+| `typing` | `{typing: bool}`                | OWNER, EDITOR (VIEWER ka chupchap drop) |
 
 ## Server -> Client
 | type            | data                                                                    |
 | --------------- | ----------------------------------------------------------------------- |
-| `joined`        | `{you, peers: [PeerInfo], text, revision}` (sirf apne ko)               |
+| `joined`        | `{you, peers: [PeerInfo], text, revision, epoch}` (sirf apne ko). `epoch` har baar badalta hai jab server document ko DB se dobara load kare (restart, ya sab user chale gaye the) |
+| `saved`         | `{revision}` (room ke sabko: is revision tak ka text DB mein likha ja chuka hai). Client ise yaad rakhta hai, taaki server crash ke baad jo edits DB tak nahi pahunche the wo wapas bhej sake |
 | `ack`           | `{revision}` (sirf bhejne wale ko: tera edit revision N ban gaya)       |
 | `op`            | `{from: userId, revision, ops: [Op]}` (baaki sabko, **transformed** ops) |
 | `presence_join` | `PeerInfo` (baaki sabko)                                                |
 | `presence_leave`| `PeerInfo` (baaki sabko)                                                |
 | `presence_update`| `PeerInfo` (baaki sabko: kisi ka role badla, Step 7)                   |
 | `access_changed`| `{access}` (sirf us user ko jiska role badla, Step 7)                   |
+| `typing`        | `{from: userId, typing: bool}` (baaki sabko; client 3s mein refresh karta hai, receiver 5s baad khud bhool jata hai) |
+| `title_changed` | `{title}` (room ke sabko, badalne wale ko bhi; REST rename ke baad) |
 | `pong`          | -                                                                       |
 | `error`         | `{code, message}`                                                       |
 

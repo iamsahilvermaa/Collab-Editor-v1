@@ -46,6 +46,12 @@ public class LiveDocuments {
   /** Server ki taraf se hue edit (restore) ko room ke sab logon tak pahunchane ka raasta. */
   public interface Publisher {
     void publish(UUID documentId, UUID fromUserId, OtDocument.Applied applied);
+
+    /**
+     * Revision {@code revision} DB mein likha ja chuka hai. Clients ko batao, taaki server crash ke
+     * baad wo jaan sakein ki kya kho gaya aur wapas bhej sakein. Default: kuch nahi.
+     */
+    default void saved(UUID documentId, int revision) {}
   }
 
   /**
@@ -207,13 +213,22 @@ public class LiveDocuments {
   }
 
   private void saveNow(LiveDocument live) {
+    int savedRevision = -1;
     synchronized (live.lock) {
       OtDocument.Snapshot snap = live.ot().snapshot();
       if (snap.revision() != live.savedRevision) {
         persistence.save(live.id(), snap.text());
         live.savedRevision = snap.revision();
+        savedRevision = snap.revision();
       }
       live.dirtySince = 0;
+    }
+    if (savedRevision > 0) {
+      try {
+        publisher.saved(live.id(), savedRevision); // lock ke bahar: socket par likhna dheema ho sakta hai
+      } catch (RuntimeException e) {
+        log.debug("[live] saved notice doc {}: {}", live.id(), e.getMessage());
+      }
     }
   }
 
