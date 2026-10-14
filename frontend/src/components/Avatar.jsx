@@ -1,12 +1,14 @@
 import { colorFor } from '../protocol.js';
 
-export default function Avatar({ id, name = '?', size = 28, className = '' }) {
+// Round initial badge. The colour comes from the person's id, so the same person has the
+// same colour in the presence row, the cursor labels and the access list.
+export default function Avatar({ id, name = '?', size = 25, className = '', title }) {
   const hue = colorFor(id ?? name);
   return (
     <span
       className={`avatar ${className}`}
-      style={{ width: size, height: size, fontSize: size * 0.42, background: hue }}
-      title={name}
+      style={{ width: size, height: size, fontSize: Math.max(8, Math.round(size * 0.4)), background: hue, color: '#fff' }}
+      title={title ?? name}
     >
       {String(name).trim().slice(0, 1).toUpperCase() || '?'}
     </span>

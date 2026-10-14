@@ -7,6 +7,7 @@ const when = (v) => {
 };
 const kindLabel = { MANUAL: 'Saved', AUTO: 'Auto', PRE_RESTORE: 'Before restore' };
 
+// Version history from the server: save a named version, preview one, restore it.
 export default function VersionsPanel({ docId, canRestore, canCreate, toast }) {
   const [versions, setVersions] = useState(null);
   const [label, setLabel] = useState('');
@@ -37,17 +38,20 @@ export default function VersionsPanel({ docId, canRestore, canCreate, toast }) {
       {canCreate && (
         <form onSubmit={create} className="inline-form">
           <input placeholder="Name this version" value={label} onChange={(e) => setLabel(e.target.value)} aria-label="Version name" />
-          <button className="btn-soft">Save</button>
+          <button className="secondary-btn">Save</button>
         </form>
       )}
       <ul className="vlist">
-        {versions === null && <li className="muted">Loading…</li>}
-        {versions && versions.length === 0 && <li className="muted">No versions yet. Save one to mark this moment.</li>}
+        {versions === null && <li className="muted small pad">Loading…</li>}
+        {versions && versions.length === 0 && <li className="muted small pad">No versions yet. Save one to mark this moment.</li>}
         {(versions || []).map((v) => (
           <li key={v.id}>
-            <button className={`vitem ${preview?.id === v.id ? 'active' : ''}`} onClick={() => view(v)}>
-              <span className="vtitle">{v.label || kindLabel[v.kind] || v.kind}</span>
-              <span className="vmeta"><span className={`tag k-${v.kind}`}>{kindLabel[v.kind] || v.kind}</span>{when(v)}</span>
+            <button type="button" className={`version-row vbtn ${preview?.id === v.id ? 'active' : ''}`} onClick={() => view(v)}>
+              <span className="version-point" />
+              <div>
+                <b>{v.label || kindLabel[v.kind] || v.kind}</b>
+                <small><span className={`vtag k-${v.kind}`}>{kindLabel[v.kind] || v.kind}</span> {when(v)}</small>
+              </div>
             </button>
           </li>
         ))}
@@ -56,10 +60,10 @@ export default function VersionsPanel({ docId, canRestore, canCreate, toast }) {
         <div className="preview">
           <div className="preview-head">
             <strong>{preview.label || kindLabel[preview.kind] || 'Version'}</strong>
-            <button className="link" onClick={() => setPreview(null)}>Close</button>
+            <button type="button" className="link" onClick={() => setPreview(null)}>Close</button>
           </div>
           <pre>{preview.content || '(empty)'}</pre>
-          {canRestore && <button className="btn-primary wide" onClick={() => restore(preview)}>Restore this version</button>}
+          {canRestore && <button type="button" className="primary-btn wide" onClick={() => restore(preview)}>Restore this version</button>}
         </div>
       )}
     </div>

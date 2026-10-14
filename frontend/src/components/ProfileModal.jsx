@@ -12,7 +12,7 @@ const TABS = [
 export default function ProfileModal({ me, onClose, onUpdated, toast }) {
   const [tab, setTab] = useState('profile');
   return (
-    <Modal title="Your account" onClose={onClose} wide>
+    <Modal title="Your account" eyebrow="Profile and security" subtitle="Manage your name, password and sign-in protection." onClose={onClose} className="profile-modal">
       <div className="mtabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
@@ -47,7 +47,7 @@ function ProfileTab({ me, onUpdated, toast }) {
       <label>Email<div className="readonly-field">{me.email}{me.emailVerified === false ? ' (not verified)' : ''}</div></label>
       <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={50} required /></label>
       {error && <p className="error">{error}</p>}
-      <button className="btn-primary" disabled={busy || name.trim() === me.displayName}>{busy ? 'Saving…' : 'Save changes'}</button>
+      <button className="primary-btn" disabled={busy || name.trim() === me.displayName}>{busy ? 'Saving…' : 'Save changes'}</button>
     </form>
   );
 }
@@ -81,7 +81,7 @@ function PasswordTab({ toast }) {
       <PasswordRules value={next} />
       <label>New password again<input type="password" value={again} onChange={(e) => setAgain(e.target.value)} required minLength={8} maxLength={72} autoComplete="new-password" /></label>
       {error && <p className="error">{error}</p>}
-      <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+      <button className="primary-btn" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
       <p className="muted small">You stay signed in on this device. Other devices keep working until their sign-in expires.</p>
     </form>
   );
@@ -151,8 +151,8 @@ function SecurityTab({ me, onUpdated, toast }) {
         <p className="muted">Each code works once if you lose your phone. This is the only time they are shown, so store them somewhere safe.</p>
         <div className="codes">{backup.map((c) => <span key={c}>{c}</span>)}</div>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button type="button" className="btn-soft" onClick={copyCodes}>Copy codes</button>
-          <button type="button" className="btn-primary" onClick={() => setBackup(null)}>I saved them</button>
+          <button type="button" className="secondary-btn" onClick={copyCodes}>Copy codes</button>
+          <button type="button" className="primary-btn" onClick={() => setBackup(null)}>I saved them</button>
         </div>
       </div>
     );
@@ -182,7 +182,7 @@ function SecurityTab({ me, onUpdated, toast }) {
         <p className="muted small">Can’t scan? Type the key above into your app instead.</p>
         <label>2. Enter the 6-digit code it shows<input value={code} onChange={(e) => setCode(e.target.value)} required inputMode="numeric" placeholder="123456" autoComplete="one-time-code" /></label>
         {error && <p className="error">{error}</p>}
-        <button className="btn-primary" disabled={busy}>{busy ? 'Checking…' : 'Turn on'}</button>
+        <button className="primary-btn" disabled={busy}>{busy ? 'Checking…' : 'Turn on'}</button>
       </form>
     );
   }
@@ -192,7 +192,7 @@ function SecurityTab({ me, onUpdated, toast }) {
       <p className="muted">Add a second step when you sign in: a 6-digit code from an authenticator app on your phone. A stolen password alone is then not enough.</p>
       {me.emailVerified === false && <p className="muted small">Your email is not verified yet.</p>}
       {error && <p className="error">{error}</p>}
-      <button className="btn-primary" onClick={start} disabled={busy}>{busy ? 'One moment…' : 'Set up two-step verification'}</button>
+      <button className="primary-btn" onClick={start} disabled={busy}>{busy ? 'One moment…' : 'Set up two-step verification'}</button>
     </div>
   );
 }

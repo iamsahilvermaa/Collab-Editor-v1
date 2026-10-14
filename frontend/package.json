@@ -10,6 +10,7 @@
     "test": "node src/ot/simulation.test.mjs && node src/editing/format.test.mjs && node src/editing/history.test.mjs && node src/editing/find.test.mjs && node src/docs/listing.test.mjs && node src/editing/merge.test.mjs && node src/editing/reconnect.test.mjs && node src/editing/typing.test.mjs && node src/editing/restart.test.mjs"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

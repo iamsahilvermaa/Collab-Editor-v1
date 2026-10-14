@@ -1,67 +1,72 @@
+import { Activity, History, ListFilter, PanelRightClose, UserPlus, Users } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import VersionsPanel from './VersionsPanel.jsx';
-import MembersPanel from './MembersPanel.jsx';
-import { Close, History, Outline, Pulse, Users } from './Icons.jsx';
 
 const TABS = [
   { id: 'versions', label: 'History', Icon: History },
-  { id: 'outline', label: 'Outline', Icon: Outline },
+  { id: 'outline', label: 'Outline', Icon: ListFilter },
   { id: 'people', label: 'People', Icon: Users },
-  { id: 'activity', label: 'Activity', Icon: Pulse },
+  { id: 'activity', label: 'Activity', Icon: Activity },
 ];
 const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 const hhmm = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner }) {
+// Right-hand panel of the editor: version history, headings outline, who is here, and a short
+// activity log (joins, leaves, role and title changes).
+export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner, onShare }) {
   return (
-    <aside className="side">
-      <div className="tabs" role="tablist">
-        {TABS.map(({ id, label, Icon }) => (
-          <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>
-            <Icon width={15} height={15} /> {label}
-          </button>
-        ))}
-        <button className="icon-btn side-close" onClick={onClose} aria-label="Close side panel" title="Close"><Close width={16} height={16} /></button>
+    <aside className="right-panel" aria-label="Document panel">
+      <div className="right-panel-top">
+        <div className="right-tabs" role="tablist">
+          {TABS.map(({ id, label, Icon }) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
+              <Icon size={14} /> {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="bare-icon" onClick={onClose} aria-label="Close side panel" title="Close panel"><PanelRightClose size={15} /></button>
       </div>
       <div className="side-body">
         {tab === 'versions' && <VersionsPanel docId={docId} canRestore={canEdit} canCreate={canEdit} toast={toast} />}
         {tab === 'outline' && (
           <ul className="outline">
-            {headings.length === 0 && <li className="muted">Headings in this document show up here. Use Title or Heading 1–6, then click a row to jump.</li>}
+            {headings.length === 0 && <li className="muted small pad">Headings in this document show up here. Use Title or Heading 1–6, then click a row to jump.</li>}
             {headings.map((h, i) => (
               <li key={`${h.pos}-${i}`}>
-                <button type="button" className={`outline-item lv${h.level}`} onClick={() => onJump(h.pos)}>
-                  {h.title}
-                </button>
+                <button type="button" className={`outline-item lv${h.level}`} onClick={() => onJump(h.pos)}>{h.title}</button>
               </li>
             ))}
           </ul>
         )}
         {tab === 'people' && (
-          <>
-          <ul className="people">
-            {users.map((u) => (
-              <li key={u.id}>
-                <Avatar id={u.id} name={u.name} size={34} />
-                <div className="grow">
-                  <div>{u.name}{u.id === meId && <span className="muted"> (you)</span>}</div>
-                  <div className="muted small">{cap(u.role) || 'Member'}</div>
-                </div>
-                <span className="dot ok" title="Online" />
-              </li>
-            ))}
-            {users.length === 0 && <li className="muted">Nobody here yet.</li>}
-          </ul>
-          {isOwner && <MembersPanel docId={docId} toast={toast} />}
-          </>
+          <div className="people-wrap">
+            <div className="share-section-title">Here now <span>{users.length} {users.length === 1 ? 'person' : 'people'}</span></div>
+            <ul className="people">
+              {users.map((u) => (
+                <li key={u.id}>
+                  <Avatar id={u.id} name={u.name} size={28} />
+                  <div className="grow">
+                    <div className="ellipsis">{u.name}{u.id === meId && <span className="muted"> (you)</span>}</div>
+                    <div className="muted small">{cap(u.role) || 'Member'}</div>
+                  </div>
+                  <span className="dot ok" title="Online" />
+                </li>
+              ))}
+              {users.length === 0 && <li className="muted small">Nobody here yet.</li>}
+            </ul>
+            {isOwner && <button type="button" className="secondary-btn manage-access" onClick={onShare}><UserPlus size={14} /> Manage access</button>}
+          </div>
         )}
         {tab === 'activity' && (
-          <ul className="activity">
-            {events.length === 0 && <li className="muted">Joins, leaves and role changes show up here.</li>}
+          <div className="activity-panel">
+            {events.length === 0 && <div className="muted small">Joins, leaves, renames and role changes show up here.</div>}
             {events.map((e) => (
-              <li key={e.id}><span className="muted small">{hhmm(e.at)}</span>{e.t}</li>
+              <div className="activity-item" key={e.id}>
+                <span className="activity-line-dot" />
+                <div><p>{e.t}</p><small>{hhmm(e.at)}</small></div>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </div>
     </aside>

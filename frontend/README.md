@@ -28,7 +28,11 @@ as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage)
 - `src/editing/viewPrefs.js`  font, size, zoom, line spacing, alignment, direction, spell check; saved per browser
 - `src/components/Toolbar.jsx`  ribbon with 4 tabs (Home, Insert, Edit, View)
 - `src/components/FindBar.jsx`, `FindLayer.jsx`  find/replace bar and match highlighting
-- `src/components/`   Login, Sidebar, Editor (top bar, writing page, status bar), SidePanel (History / Outline / People / Activity), ShareModal, NewDocModal, ImageModal
+- `src/components/`   Login, Sidebar (navigation), Workspace (document grid/list), Editor (top bar, writing page, status bar), SidePanel (History / Outline / People / Activity), ShareModal, NewDocModal (templates), DocDetailsModal, ProfileModal, ShortcutsModal, Modal, Toasts
+- `src/styles.css`    the whole design (tokens, light/dark themes) in one file; the last section ("Integration layer") styles the parts the editor needs on top of the base design
+- Icons come from `lucide-react`; `components/Icons.jsx` is a small local set used for a few extra icons and the toolbar
+
+Not in this app (the backend has no support for them): comments, folders, storage quotas, Google sign-in, link-sharing options. Documents are plain text; the toolbar writes Markdown into it.
 
 ## Assumptions to verify against docs/WS-PROTOCOL.md
 - Envelope `{type, data}`; `ack.data.revision`; `op.data = {from, revision, ops}`.

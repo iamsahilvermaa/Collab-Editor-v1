@@ -14,15 +14,18 @@ export default function DocDetailsModal({ doc, onSave, onClose }) {
     try { await onSave(doc, { title: title.trim(), description: description.trim() }); } finally { setBusy(false); }
   };
   return (
-    <Modal title="Rename and describe" onClose={onClose}>
-      <form className="stack" onSubmit={submit}>
-        <label>Title
+    <Modal title="Rename and describe" eyebrow="Document details" subtitle="Everyone with access sees the new name right away." onClose={onClose}>
+      <form onSubmit={submit}>
+        <label className="field-label">Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus required />
         </label>
-        <label>Description
-          <textarea className="desc-input" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this document for?" maxLength={500} rows={3} />
+        <label className="field-label">Description
+          <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What is this document for?" maxLength={500} rows={3} />
         </label>
-        <button className="btn-primary" disabled={busy || !title.trim() || !changed}>{busy ? 'Saving…' : 'Save'}</button>
+        <div className="modal-footer">
+          <button type="button" className="secondary-btn" onClick={onClose}>Cancel</button>
+          <button className="primary-btn" disabled={busy || !title.trim() || !changed}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
       </form>
     </Modal>
   );

@@ -8,16 +8,19 @@ import { CLOSE, normUser, openSocket, usersFromJoined } from '../protocol.js';
 import Avatar from './Avatar.jsx';
 import CursorLayer from './CursorLayer.jsx';
 import MouseLayer from './MouseLayer.jsx';
-import ShareModal from './ShareModal.jsx';
 import SidePanel from './SidePanel.jsx';
 import Toolbar from './Toolbar.jsx';
 import FindBar from './FindBar.jsx';
 import FindLayer from './FindLayer.jsx';
-import { ACTIONS, headingAt, insertText } from '../editing/format.js';
+import { ACTIONS, headingAt, headingsIn, insertText } from '../editing/format.js';
 import { UndoHistory, invert } from '../editing/history.js';
 import { findMatches, nextIndex, replaceOps } from '../editing/find.js';
-import { loadView, saveView, viewStyle } from '../editing/viewPrefs.js';
-import { Bolt, Copy, Crown, Download, Eye, Menu, Panel, Pencil, Share, Star, Trash } from './Icons.jsx';
+import { ZOOMS, loadView, saveView, viewStyle } from '../editing/viewPrefs.js';
+import {
+  ArrowLeft, CheckCircle2, ChevronRight, Clock3, Cloud, Copy, Download, Eye, History, ListFilter, Moon, MoreHorizontal,
+  PanelRightClose, PanelRightOpen, Printer, Search, Share2, Star, Sun, Trash2, Users, Wifi, WifiOff, ZoomIn, ZoomOut,
+} from 'lucide-react';
+import { Crown, Pencil } from './Icons.jsx';
 import { fmtWhen } from '../docs/listing.js';
 import { DurableTracker } from '../editing/durable.js';
 import { TypingSender, activeTypers, pruneTypers, typingLabel } from '../editing/typing.js';
@@ -27,7 +30,7 @@ const ROLE_ICON = { OWNER: Crown, EDITOR: Pencil, VIEWER: Eye };
 const STALL_MS = 8000; // an edit unconfirmed this long counts as stuck
 const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 
-export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNav, onDelete, onDetails, onStar, onTitle }) {
+export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts }) {
   const [text, setText] = useState('');
   const [status, setStatus] = useState('connecting'); // connecting | online | offline
   const [role, setRole] = useState(null);
@@ -37,9 +40,9 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const [revision, setRevision] = useState(0);
   const [lastEditor, setLastEditor] = useState(null);
   const [savedAt, setSavedAt] = useState(null); // when the last pending edit was acknowledged
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1100); // overlay on narrow screens, so start closed there
+  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1020); // overlay on narrow screens, so start closed there
   const [tab, setTab] = useState('versions');
-  const [shareOpen, setShareOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false); // the "more" menu next to the title
   const [events, setEvents] = useState([]);
   const [cursors, setCursors] = useState({}); // userId -> {id, anchor, head}
   const [scrollTop, setScrollTop] = useState(0);
@@ -89,7 +92,13 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
   const trackerRef = useRef(null); // DurableTracker: what the server has saved, so a server crash cannot eat accepted edits
   const typingRef = useRef(null); // TypingSender: tells others when I type
   if (!typingRef.current) {
-    typingRef.current = new TypingSender({ send: (on) => { const k = sockRef.current; if (k?.open) k.typing(on); } });
+    // The timers are wrapped because browsers refuse setTimeout/clearTimeout when they are called as methods of
+    // another object ("Illegal invocation"), and TypingSender calls them that way.
+    typingRef.current = new TypingSender({
+      send: (on) => { const k = sockRef.current; if (k?.open) k.typing(on); },
+      setTimer: (fn, ms) => setTimeout(fn, ms),
+      clearTimer: (id) => clearTimeout(id),
+    });
   }
   const actRef = useRef(null); // always the latest runAction, for native event listeners
   usersRef.current = users;
@@ -241,7 +250,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
   // Escape closes the right panel when it floats over the page.
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && window.innerWidth <= 1100) setPanelOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape' && window.innerWidth <= 1020) setPanelOpen(false); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
@@ -700,6 +709,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
       case 'find': openFind(false); return;
       case 'replace': openFind(true); return;
       case 'print': printDocument(); return;
+      case 'save': toast('Everything is saved automatically as you type.', 'ok'); return;
       default:
     }
     const fn = ACTIONS[name];
@@ -720,7 +730,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     }
     const map = e.shiftKey
       ? { z: 'redo' }
-      : { b: 'bold', i: 'italic', u: 'underline', k: 'link', z: 'undo', y: 'redo', f: 'find', h: 'replace' };
+      : { b: 'bold', i: 'italic', u: 'underline', k: 'link', z: 'undo', y: 'redo', f: 'find', h: 'replace', s: 'save' };
     const name = map[key];
     if (name) { e.preventDefault(); runAction(name); }
   };
@@ -758,6 +768,52 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
     setHeld(null);
   };
 
+  // Outline: put the caret on a heading and scroll it into view. The line's height is measured on a
+  // hidden copy of the text that wraps exactly like the text box (same trick as the caret layers).
+  const headings = useMemo(() => headingsIn(text), [text]);
+  const jumpTo = (pos) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+    const cs = getComputedStyle(ta);
+    const probe = document.createElement('div');
+    ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'textAlign', 'tabSize', 'direction',
+      'paddingTop', 'paddingBottom', 'paddingLeft', 'paddingRight', 'whiteSpace', 'overflowWrap', 'wordBreak'].forEach((k) => { probe.style[k] = cs[k]; });
+    probe.style.position = 'absolute';
+    probe.style.visibility = 'hidden';
+    probe.style.left = '-9999px';
+    probe.style.boxSizing = 'border-box';
+    probe.style.width = `${ta.clientWidth}px`;
+    probe.textContent = textRef.current.slice(0, pos);
+    const mark = document.createElement('span');
+    mark.textContent = '\u200b';
+    probe.appendChild(mark);
+    document.body.appendChild(probe);
+    const top = mark.offsetTop;
+    probe.remove();
+    ta.scrollTop = Math.max(0, top - ta.clientHeight / 3);
+    setScrollTop(ta.scrollTop);
+    if (window.innerWidth <= 1020) setPanelOpen(false); // the panel floats over the page on narrow screens
+  };
+
+  const openPanel = (name) => { setTab(name); setPanelOpen(true); };
+  const stepZoom = (dir) => {
+    const i = ZOOMS.indexOf(view.zoom);
+    const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))];
+    if (next !== view.zoom) changeView({ zoom: next });
+  };
+
+  // Close the "more" menu on any outside click or Escape.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const close = () => setMenuOpen(false);
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false); };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', onKey); };
+  }, [menuOpen]);
+
   const copy = () => navigator.clipboard?.writeText(textRef.current).then(() => toast('Copied to clipboard', 'ok'), () => toast('Could not copy', 'warn'));
   const download = () => {
     const a = document.createElement('a');
@@ -776,44 +832,77 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
 
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const RoleIcon = ROLE_ICON[role];
-  const shown = users.slice(0, 4);
+  const shown = users.slice(0, 5);
   const more = users.length - shown.length;
-  const live = status === 'online'
-    ? `Live · ${users.length || 1} ${users.length > 1 ? 'people' : 'person'} here`
-    : status === 'connecting' ? 'Connecting…' : 'Offline, retrying';
+  const others = users.filter((u) => u.id !== meId);
+  const busy = pending || unsynced;
+  const saveOk = status === 'online' && !busy;
+  const saveText = status === 'online'
+    ? (busy ? 'Saving…' : 'All changes saved')
+    : status === 'connecting' ? 'Connecting…' : (unsynced ? 'Offline · changes kept on this device' : 'Offline');
+  const peopleText = status !== 'online'
+    ? (status === 'connecting' ? 'Connecting…' : 'Offline, retrying')
+    : others.length === 0 ? 'Only you are here' : `${others.length === 1 ? others[0].name : `${others.length} others`} ${others.length === 1 ? 'is' : 'are'} here`;
 
   return (
-    <div className="editor">
+    <>
       <header className="topbar">
-        <button className="icon-btn" onClick={onToggleNav} aria-label="Toggle documents menu" title="Documents"><Menu /></button>
-        <div className="crumbs">
-          <span className="muted">Documents</span>
-          <span className="sep">/</span>
-          <strong className="ellipsis">{doc.title || 'Untitled'}</strong>
+        <div className="breadcrumbs">
+          <span>Documents</span><ChevronRight size={13} />
+          <b>{doc.title || 'Untitled'}</b>
         </div>
-        <button className={`icon-btn star ${doc.starred ? 'on' : ''}`} onClick={() => onStar(doc)} aria-label={doc.starred ? 'Remove star' : 'Star document'} aria-pressed={!!doc.starred} title={doc.starred ? 'Unstar' : 'Star'}><Star width={17} height={17} /></button>
-        <div className="top-right">
-          <div className="stack-avatars" aria-label="People in this document">
-            {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} size={30} className="ring" />)}
-            {more > 0 && <span className="avatar more">+{more}</span>}
+        <div className="topbar-actions">
+          <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
+            {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
           </div>
-          <span className={`live ${status}`}><i />{live}</span>
-          {roleKnown && (
-            <span className="rolepill">{RoleIcon && <RoleIcon width={15} height={15} />}{cap(role)}</span>
-          )}
-          {canShare && (
-            <button className="btn-primary" onClick={() => setShareOpen(true)}><Share width={16} height={16} /> Share</button>
-          )}
-          {role === 'OWNER' && (
-            <button className="icon-btn danger" onClick={() => onDelete(doc)} aria-label="Move document to trash" title="Move to trash"><Trash /></button>
-          )}
-          <button className={`icon-btn ${panelOpen ? 'on' : ''}`} onClick={() => setPanelOpen((p) => !p)} aria-label="Toggle side panel" aria-pressed={panelOpen}><Panel /></button>
+          <button type="button" className="bare-icon theme-toggle" onClick={onTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          {canShare && <button type="button" className="share-top-btn" onClick={() => onShare(doc)}><Share2 size={14} /> Share</button>}
+          <button type="button" className={`bare-icon ${panelOpen ? 'on' : ''}`} onClick={() => setPanelOpen((p) => !p)} aria-label="Toggle side panel" aria-pressed={panelOpen} title="History, outline, people and activity">
+            {panelOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+          </button>
         </div>
       </header>
 
-      <div className="stage">
-        <section className="paper">
-          <Toolbar canEdit={!readOnly} heading={heading} view={view} canUndo={hist.undo > 0} canRedo={hist.redo > 0} onAction={runAction} onView={changeView} />
+      <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
+        <section className="editor-main">
+          <div className="doc-topline">
+            <div className="doc-title-wrap">
+              <button type="button" className="back-btn" onClick={() => onExit()} title="Back to documents" aria-label="Back to documents"><ArrowLeft size={16} /></button>
+              {canEdit
+                ? <button type="button" className="doc-title-input doc-title-btn" onClick={() => onDetails(doc)} title="Rename or add a description">{doc.title || 'Untitled'}</button>
+                : <h1 className="doc-title-input doc-title-text">{doc.title || 'Untitled'}</h1>}
+              <button type="button" className={`bare-icon star-doc ${doc.starred ? 'starred' : ''}`} onClick={() => onStar(doc)} title={doc.starred ? 'Unstar' : 'Star'} aria-label={doc.starred ? 'Remove star' : 'Star document'} aria-pressed={!!doc.starred}>
+                <Star size={16} fill={doc.starred ? 'currentColor' : 'none'} />
+              </button>
+              <button type="button" className="bare-icon" onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }} title="Document actions" aria-label="Document actions" aria-expanded={menuOpen}><MoreHorizontal size={17} /></button>
+              {menuOpen && (
+                <div className="doc-popover" role="menu" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); copy(); }}><Copy size={14} /> Copy all text</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); download(); }}><Download size={14} /> Download as .txt</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); printDocument(); }}><Printer size={14} /> Print</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(doc); }}><Copy size={14} /> Make a copy</button>
+                  {canEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDetails(doc); }}><Pencil width={14} height={14} /> Rename / description</button>}
+                  {role === 'OWNER' && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(doc); }}><Trash2 size={14} /> Move to trash</button>}
+                </div>
+              )}
+            </div>
+            {doc.description && <p className="doc-desc">{doc.description}</p>}
+          </div>
+
+          <Toolbar canEdit={!readOnly} heading={heading} view={view} canUndo={hist.undo > 0} canRedo={hist.redo > 0} onAction={runAction} onView={changeView}>
+            {roleKnown && <span className="rolepill">{RoleIcon && <RoleIcon width={13} height={13} />}{cap(role)}</span>}
+            {roleKnown && !canEdit && <span className="chip warn"><Eye size={13} /> View only</span>}
+            <button type="button" className="bare-icon" title="Find (Ctrl+F)" aria-label="Find in document" onClick={() => runAction('find')}><Search size={15} /></button>
+            <button type="button" className="bare-icon" title="Outline" aria-label="Document outline" onClick={() => openPanel('outline')}><ListFilter size={15} /></button>
+            <button type="button" className="bare-icon" title="Version history" aria-label="Version history" onClick={() => openPanel('versions')}><History size={15} /></button>
+            <span className="control-separator" />
+            <button type="button" className="bare-icon" title="Zoom out" aria-label="Zoom out" onClick={() => stepZoom(-1)} disabled={view.zoom <= ZOOMS[0]}><ZoomOut size={14} /></button>
+            <span className="zoom-label" aria-live="polite">{view.zoom}%</span>
+            <button type="button" className="bare-icon" title="Zoom in" aria-label="Zoom in" onClick={() => stepZoom(1)} disabled={view.zoom >= ZOOMS[ZOOMS.length - 1]}><ZoomIn size={14} /></button>
+          </Toolbar>
+
           {find && (
             <FindBar
               find={find} total={matches.length} current={current} canEdit={!readOnly}
@@ -821,6 +910,7 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
               onReplace={replaceCurrent} onReplaceAll={replaceAll} onClose={closeFind}
             />
           )}
+
           {(held || draftFailed || (status === 'offline' && unsynced) || stalled) && (
             <div className="banner warn" role="alert">
               <span className="grow">
@@ -832,63 +922,73 @@ export default function Editor({ doc, token, onExit, onLogout, toast, onToggleNa
                       ? 'You are offline. Your changes are kept on this device and will merge when the connection returns.'
                       : 'Saving is taking longer than usual. Your changes are kept on this device.'}
               </span>
-              {held && <button className="chip" onClick={copyHeld}>Copy my changes</button>}
-              {held && <button className="chip" onClick={dropHeld}>Discard</button>}
-              {!held && status === 'offline' && <button className="chip" onClick={retryNow}>Retry now</button>}
-              {!held && stalled && <button className="chip" onClick={retryNow}>Retry</button>}
+              {held && <button type="button" className="chip" onClick={copyHeld}>Copy my changes</button>}
+              {held && <button type="button" className="chip" onClick={dropHeld}>Discard</button>}
+              {!held && status === 'offline' && <button type="button" className="chip" onClick={retryNow}>Retry now</button>}
+              {!held && stalled && <button type="button" className="chip" onClick={retryNow}>Retry</button>}
             </div>
           )}
-          <div className="page">
-            <div className="page-head">
-              <div>
-                {canEdit
-                  ? <h1 className="doc-title"><button className="title-btn" onClick={() => onDetails(doc)} title="Rename or add a description">{doc.title || 'Untitled'}</button></h1>
-                  : <h1 className="doc-title">{doc.title || 'Untitled'}</h1>}
-                {doc.description && <p className="doc-desc">{doc.description}</p>}
-              </div>
-              <div className="tools">
-                {!canEdit && <span className="chip warn"><Eye width={14} height={14} /> View only</span>}
-                <button className="chip" onClick={copy}><Copy width={14} height={14} /> Copy</button>
-                <button className="chip" onClick={download}><Download width={14} height={14} /> Download</button>
-              </div>
+
+          <div className="collab-presence">
+            <div className="presence-avatars" aria-label="People in this document">
+              {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} size={24} />)}
+              {more > 0 && <span className="avatar more">+{more}</span>}
             </div>
-            <div className="surface-wrap" style={viewStyle(view)} onMouseMove={onMouseMove}>
-              <textarea
-                ref={taRef}
-                className="surface"
-                value={text}
-                onChange={onChange}
-                onKeyDown={onKeyDown}
-                onScroll={(e) => { setScrollTop(e.target.scrollTop); setScrollH(e.target.scrollHeight); }}
-                readOnly={readOnly}
-                spellCheck={view.spell}
-                aria-label="Document text"
-                placeholder={status !== 'online' ? '' : canEdit ? 'Start writing. Everyone here sees it as you type.' : 'This document is view only.'}
-              />
-              {find && <FindLayer text={text} matches={matches} current={current} width={taWidth} scrollTop={scrollTop} reveal={reveal} onReveal={revealMatch} />}
-              <CursorLayer text={text} cursors={remote} width={taWidth} scrollTop={scrollTop} />
-              <MouseLayer pointers={remotePointers} width={taWidth} scrollTop={scrollTop} scrollHeight={scrollH} />
+            <span className={`live-text ${status}`}>{peopleText}</span>
+            {typingNames.length > 0 && (
+              <span className="typing-indicator" role="status" aria-live="polite"><i /><i /><i /> <span className="typing-label">{typingLabel(typingNames)}</span></span>
+            )}
+          </div>
+
+          <div className="paper-scroll">
+            <div className="paper text-paper" style={viewStyle(view)}>
+              <div className="surface-wrap" onMouseMove={onMouseMove}>
+                <textarea
+                  ref={taRef}
+                  className="surface"
+                  value={text}
+                  onChange={onChange}
+                  onKeyDown={onKeyDown}
+                  onScroll={(e) => { setScrollTop(e.target.scrollTop); setScrollH(e.target.scrollHeight); }}
+                  readOnly={readOnly}
+                  spellCheck={view.spell}
+                  aria-label="Document text"
+                  placeholder={status !== 'online' ? '' : canEdit ? 'Start writing. Everyone here sees it as you type.' : 'This document is view only.'}
+                />
+                {find && <FindLayer text={text} matches={matches} current={current} width={taWidth} scrollTop={scrollTop} reveal={reveal} onReveal={revealMatch} />}
+                <CursorLayer text={text} cursors={remote} width={taWidth} scrollTop={scrollTop} />
+                <MouseLayer pointers={remotePointers} width={taWidth} scrollTop={scrollTop} scrollHeight={scrollH} />
+              </div>
             </div>
           </div>
-          <footer className="statusbar">
-            <span className={`sync ${pending || unsynced || status !== 'online' ? 'saving' : ''}`}><Bolt width={14} height={14} />{status !== 'online' ? (unsynced ? 'Not connected · changes kept on this device' : 'Not connected') : pending || unsynced ? 'Saving…' : 'All changes synced'}</span>
-            {savedAt && <span>Last saved {fmtWhen(savedAt.toISOString())}</span>}
-            <span>{words} {words === 1 ? 'word' : 'words'}</span>
-            <span>{text.length} characters</span>
-            <span className="grow" />
-            {typingNames.length > 0 && <span className="typing" role="status" aria-live="polite"><Pencil width={13} height={13} />{typingLabel(typingNames)}</span>}
-            {lastEditor && <span>Last edit by {lastEditor}</span>}
-            <span>Revision {revision}</span>
+
+          <footer className="editor-status">
+            <div>
+              <span>{words.toLocaleString()} {words === 1 ? 'word' : 'words'}</span><span className="meta-dot" />
+              <span>{text.length.toLocaleString()} characters</span><span className="meta-dot" />
+              <span className={`sync ${busy || status !== 'online' ? 'saving' : ''}`}>
+                <Cloud size={12} /> {status !== 'online' ? (unsynced ? 'Not connected · changes kept on this device' : 'Not connected') : busy ? 'Saving…' : 'All changes synced'}
+              </span>
+              {savedAt && <><span className="meta-dot" /><span>Last saved {fmtWhen(savedAt.toISOString())}</span></>}
+            </div>
+            <div>
+              {lastEditor && <><span>Last edit by {lastEditor}</span><span className="meta-dot" /></>}
+              <span>Revision {revision}</span><span className="meta-dot" />
+              <span className={`connection-state ${status}`}>{status === 'online' ? <Wifi size={12} /> : <WifiOff size={12} />} {status === 'online' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Offline'}</span>
+              <span className="meta-dot" />
+              <button type="button" onClick={onShortcuts}>Keyboard shortcuts</button>
+            </div>
           </footer>
         </section>
 
-        {panelOpen && <div className="scrim side-scrim show" onClick={() => setPanelOpen(false)} />}
         {panelOpen && (
-          <SidePanel tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} canEdit={canEdit} toast={toast} onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} />
+          <SidePanel
+            tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events}
+            headings={headings} onJump={jumpTo} canEdit={canEdit} toast={toast}
+            onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} onShare={() => onShare(doc)}
+          />
         )}
       </div>
-
-      {shareOpen && <ShareModal docId={doc.id} onClose={() => setShareOpen(false)} toast={toast} />}
-    </div>
+    </>
   );
 }

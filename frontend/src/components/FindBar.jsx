@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { ChevronDown, ChevronUp, Close, Search } from './Icons.jsx';
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 
 // Find (and replace) bar shown above the page. All state lives in Editor.jsx.
 export default function FindBar({ find, total, current, canEdit, onChange, onNext, onPrev, onReplace, onReplaceAll, onClose }) {
@@ -21,7 +21,7 @@ export default function FindBar({ find, total, current, canEdit, onChange, onNex
   return (
     <div className="findbar" role="search" aria-label="Find and replace">
       <div className="fb-row">
-        <span className="fb-icon"><Search width={16} height={16} /></span>
+        <span className="fb-icon"><Search size={15} /></span>
         <input
           ref={inputRef}
           className="fb-input"
@@ -32,13 +32,13 @@ export default function FindBar({ find, total, current, canEdit, onChange, onNex
           onKeyDown={onKey}
         />
         <span className="fb-count" aria-live="polite">{status}</span>
-        <button type="button" className="icon-btn" onClick={onPrev} disabled={!total} aria-label="Previous match" title="Previous (Shift+Enter)"><ChevronUp /></button>
-        <button type="button" className="icon-btn" onClick={onNext} disabled={!total} aria-label="Next match" title="Next (Enter)"><ChevronDown /></button>
+        <button type="button" className="bare-icon" onClick={onPrev} disabled={!total} aria-label="Previous match" title="Previous (Shift+Enter)"><ChevronUp size={15} /></button>
+        <button type="button" className="bare-icon" onClick={onNext} disabled={!total} aria-label="Next match" title="Next (Enter)"><ChevronDown size={15} /></button>
         <label className="fb-check" title="Match upper/lower case">
           <input type="checkbox" checked={find.matchCase} onChange={(e) => onChange({ matchCase: e.target.checked })} /> Aa
         </label>
         <button type="button" className={`chip ${find.showReplace ? 'on' : ''}`} onClick={() => onChange({ showReplace: !find.showReplace })} aria-expanded={find.showReplace}>Replace</button>
-        <button type="button" className="icon-btn" onClick={onClose} aria-label="Close find" title="Close (Esc)"><Close /></button>
+        <button type="button" className="bare-icon" onClick={onClose} aria-label="Close find" title="Close (Esc)"><X size={15} /></button>
       </div>
       {find.showReplace && (
         <div className="fb-row">

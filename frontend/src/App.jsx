@@ -1,37 +1,59 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { api, getToken, setToken } from './api.js';
+import { getTheme, setTheme } from './theme.js';
 import Login from './components/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
+import Workspace from './components/Workspace.jsx';
 import Editor from './components/Editor.jsx';
 import NewDocModal from './components/NewDocModal.jsx';
 import DocDetailsModal from './components/DocDetailsModal.jsx';
+import ShareModal from './components/ShareModal.jsx';
+import ShortcutsModal from './components/ShortcutsModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import Toasts from './components/Toasts.jsx';
-import { File, Menu } from './components/Icons.jsx';
 import { clearUserDrafts, hasAnyDraft } from './editing/merge.js';
 
-const isMobile = () => window.matchMedia('(max-width: 860px)').matches;
+const NAV_KEY = 'collab.sidebar';
+const readCollapsed = () => {
+  try { return localStorage.getItem(NAV_KEY) === 'collapsed'; } catch { return false; }
+};
 
 export default function App() {
   const [token, setTok] = useState(getToken());
+  const [theme, setThemeState] = useState(getTheme);
   const [docs, setDocs] = useState(null);
   const [trash, setTrash] = useState(null);
-  const [view, setView] = useState('all');
+  const [view, setView] = useState('all'); // all | recent | starred | mine | shared | trash
   const [details, setDetails] = useState(null); // doc being renamed / described
+  const [shareDoc, setShareDoc] = useState(null);
   const [active, setActive] = useState(null); // {id, title, role}
   const [me, setMe] = useState(null);
   const meRef = useRef(null); // read by logout without making it change whenever `me` loads
   meRef.current = me;
   const [toasts, setToasts] = useState([]);
-  const [navOpen, setNavOpen] = useState(() => !isMobile()); // desktop: open, phone: closed
+  const [collapsed, setCollapsed] = useState(readCollapsed);
   const [newOpen, setNewOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const pendingImport = useRef(null); // a file dropped on the sign-in page
 
   const toast = useCallback((text, kind = 'info') => {
     const id = Math.random();
     setToasts((t) => [...t, { id, text, kind }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
   }, []);
+  const dismissToast = useCallback((id) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    setThemeState(next);
+  };
+  const toggleNav = useCallback(() => setCollapsed((c) => {
+    try { localStorage.setItem(NAV_KEY, c ? 'open' : 'collapsed'); } catch { /* ignore */ }
+    return !c;
+  }), []);
 
   const logout = useCallback((msg) => {
     // Explicit sign-out (no message): unsaved local copies must not stay on a shared computer, so ask first.
@@ -55,11 +77,31 @@ export default function App() {
   const loadTrash = useCallback(() => api.listTrash().then(setTrash).catch(guard), [guard]);
   const reload = useCallback(() => Promise.all([loadDocs(), loadTrash()]), [loadDocs, loadTrash]);
 
+  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role }), []);
+
+  // A text file dropped on the sign-in page becomes a new document (plain text only).
+  const importFile = useCallback(async (file) => {
+    try {
+      if (file.size > 900_000) throw new Error('That file is too large to import (about 900 KB at most).');
+      const text = (await file.text()).replace(/\r\n?/g, '\n'); // the text box always uses \n
+      if (text.includes('\u0000')) throw new Error('Only plain-text files can be imported.');
+      const title = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || 'Imported document';
+      const d = await api.createDoc(title, '', text);
+      await loadDocs();
+      toast(`Imported ${file.name}`, 'ok');
+      open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
+    } catch (err) { guard(err); }
+  }, [loadDocs, toast, guard, open]);
+
   useEffect(() => {
     if (!token) return;
     reload();
     api.me().then(setMe).catch(() => {});
-  }, [token, reload]);
+    const file = pendingImport.current;
+    pendingImport.current = null;
+    if (file) importFile(file);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   // Link from the verification email: ?verify=TOKEN activates the account and signs in.
   useEffect(() => {
@@ -73,31 +115,15 @@ export default function App() {
       .catch((e) => toast(e.message || 'That link is invalid or expired.', 'warn'));
   }, [toast]);
 
-  // Crossing the phone breakpoint resets the left menu: open on desktop, closed on phones.
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 860px)');
-    const onChange = () => setNavOpen(!mq.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  // Escape closes the left menu when it is a drawer over the page.
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape' && isMobile()) setNavOpen(false); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, []);
-
-  const open = (d) => { setActive({ id: d.id, title: d.title, role: d.role }); if (isMobile()) setNavOpen(false); };
   const exit = useCallback((msg) => {
     setActive(null);
     if (msg) toast(msg, 'warn');
-    loadDocs();
-  }, [toast, loadDocs]);
+    reload();
+  }, [toast, reload]);
 
-  const create = async (title, description) => {
+  const create = async (title, description, content) => {
     try {
-      const d = await api.createDoc(title, description);
+      const d = await api.createDoc(title, description, content);
       setNewOpen(false);
       await loadDocs();
       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
@@ -158,14 +184,20 @@ export default function App() {
   // The editor shows the live list entry (so renames and stars appear at once).
   const activeDoc = active ? { ...active, ...(docs || []).find((x) => x.id === active.id) } : null;
 
-  // File shortcuts: Alt+Shift + key. Plain Alt+letter opens browser menus (Alt+D = address bar, Alt+S = History),
-  // and Ctrl+N / Ctrl+O belong to the browser. We match on the physical key (e.code) so layouts and macOS Option work.
+  const chooseView = (v) => {
+    setView(v);
+    setActive(null);
+    if (v === 'trash') loadTrash();
+  };
+
+  // File shortcuts: Alt+Shift + key. Plain Alt+letter opens browser menus, and Ctrl+N / Ctrl+O belong
+  // to the browser. We match on the physical key (e.code) so layouts and macOS Option work.
   const shortcutRef = useRef(null);
   shortcutRef.current = (code) => {
     const doc = activeDoc;
     const table = {
       KeyN: () => setNewOpen(true),
-      KeyO: () => setNavOpen((o) => !o),
+      KeyO: () => toggleNav(),
       KeyD: () => doc && duplicate(doc),
       KeyR: () => doc && doc.role !== 'VIEWER' && setDetails(doc),
       KeyS: () => doc && star(doc),
@@ -186,38 +218,50 @@ export default function App() {
   }, [token]);
 
   if (!token) {
-    return (<><Login onLogin={(t) => { setToken(t); setTok(t); }} /><Toasts items={toasts} /></>);
+    return (
+      <>
+        <Login onLogin={(t, file) => { pendingImport.current = file || null; setToken(t); setTok(t); }} />
+        <Toasts items={toasts} onDismiss={dismissToast} />
+      </>
+    );
   }
 
+  const actions = { open, star, duplicate, restore, purge, share: setShareDoc, details: setDetails, trash: remove };
+  const [topTitle] = [view];
+
   return (
-    <div className={`app ${navOpen ? '' : 'nav-closed'}`}>
+    <div className={`app ${theme}`}>
       <Sidebar
-        docs={docs} trash={trash} activeId={active?.id} onOpen={open} onNew={() => setNewOpen(true)}
-        view={view} onView={(v) => { setView(v); if (v === 'trash') loadTrash(); }}
-        onStar={star} onDuplicate={duplicate} onDetails={setDetails} onTrash={remove} onRestore={restore} onPurge={purge}
-        me={me} onLogout={logout} onProfile={() => setProfileOpen(true)} open={navOpen} onClose={() => setNavOpen(false)}
+        view={view} inEditor={!!active} onView={chooseView} onNew={() => setNewOpen(true)} onHelp={() => setHelpOpen(true)}
+        me={me} onLogout={logout} onProfile={() => setProfileOpen(true)} collapsed={collapsed} onToggle={toggleNav}
       />
-      <main className="main">
+      <main className={`main-area ${active ? 'editing' : ''}`}>
         {active ? (
           <Editor
-            key={active.id} doc={activeDoc} token={token} onExit={exit} onLogout={logout}
-            toast={toast} onToggleNav={() => setNavOpen((o) => !o)} onDelete={remove}
-            onDetails={setDetails} onStar={star} onTitle={remoteTitle}
+            key={active.id} doc={activeDoc} token={token} theme={theme} onTheme={toggleTheme}
+            onExit={exit} onLogout={logout} toast={toast} onDelete={remove} onDetails={setDetails}
+            onStar={star} onTitle={remoteTitle} onShare={setShareDoc} onDuplicate={duplicate} onShortcuts={() => setHelpOpen(true)}
           />
         ) : (
-          <div className="empty">
-            {!navOpen && <button className="icon-btn menu-fab" onClick={() => setNavOpen(true)} aria-label="Open documents"><Menu /></button>}
-            <span className="logo big"><File /></span>
-            <h1>Pick a document to start writing</h1>
-            <p className="muted">Open one from the list, or create a new document and invite someone to type in it with you.</p>
-            <button className="btn-primary" onClick={() => setNewOpen(true)} title="New document (Alt+Shift+N)">New document</button>
-          </div>
+          <>
+            <header className="topbar">
+              <div className="breadcrumbs"><span>Workspace</span><b>{topTitle === 'all' ? 'Home' : topTitle[0].toUpperCase() + topTitle.slice(1)}</b></div>
+              <div className="topbar-actions">
+                <button type="button" className="bare-icon theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
+                  {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+                </button>
+              </div>
+            </header>
+            <Workspace view={view} docs={docs} trash={trash} onNew={() => setNewOpen(true)} actions={actions} />
+          </>
         )}
       </main>
       {profileOpen && me && <ProfileModal me={me} onClose={() => setProfileOpen(false)} onUpdated={setMe} toast={toast} />}
       {details && <DocDetailsModal doc={details} onSave={saveDetails} onClose={() => setDetails(null)} />}
+      {shareDoc && <ShareModal doc={shareDoc} onClose={() => setShareDoc(null)} toast={toast} />}
+      {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
       {newOpen && <NewDocModal onCreate={create} onClose={() => setNewOpen(false)} />}
-      <Toasts items={toasts} />
+      <Toasts items={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

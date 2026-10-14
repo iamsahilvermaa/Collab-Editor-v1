@@ -140,7 +140,18 @@ public record ClusterMessage(
   /** Title badla: naya title {@code payload} mein jata hai. */
   static ClusterMessage documentRenamed(UUID documentId, String title) {
     return new ClusterMessage(
-        Type.RENAMED, null, null, null, null, documentId, null, null, null, null, title, null,
+        Type.RENAMED,
+        null,
+        null,
+        null,
+        null,
+        documentId,
+        null,
+        null,
+        null,
+        null,
+        title,
+        null,
         null);
   }
 }

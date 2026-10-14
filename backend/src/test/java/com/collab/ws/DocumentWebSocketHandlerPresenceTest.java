@@ -156,6 +156,7 @@ class DocumentWebSocketHandlerPresenceTest {
     String b = of(bob, "joined").get(0).path("data").path("epoch").asText();
 
     assertThat(a).isNotBlank();
-    assertThat(b).isEqualTo(a); // a different value would mean "the server loaded this document again"
+    assertThat(b)
+        .isEqualTo(a); // a different value would mean "the server loaded this document again"
   }
 }

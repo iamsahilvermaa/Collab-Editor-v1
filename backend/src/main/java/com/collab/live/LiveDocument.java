@@ -30,9 +30,9 @@ public final class LiveDocument {
   }
 
   /**
-   * Har baar document memory mein load hone par naya. Client ise yaad rakhta hai: epoch badla matlab
-   * server restart hua (ya document dobara load hua), aur jo edits save nahi hue the unhe client
-   * wapas bhej sakta hai.
+   * Har baar document memory mein load hone par naya. Client ise yaad rakhta hai: epoch badla
+   * matlab server restart hua (ya document dobara load hua), aur jo edits save nahi hue the unhe
+   * client wapas bhej sakta hai.
    */
   public String epoch() {
     return epoch;

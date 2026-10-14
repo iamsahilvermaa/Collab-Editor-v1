@@ -1,96 +1,90 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { BookOpen, CircleHelp, Clock3, FolderOpen, Home, PanelLeftClose, PanelLeftOpen, Plus, Star, Trash2, Users } from 'lucide-react';
 import Avatar from './Avatar.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
-import { Close, Copy, File, Logout, Pencil, Plus, Search, Star, Trash, Undo } from './Icons.jsx';
-import { SORTS, VIEWS, fmtWhen, visibleDocs } from '../docs/listing.js';
+import { Logout } from './Icons.jsx';
 
-export default function Sidebar({
-  docs, trash, activeId, onOpen, onNew, me, onLogout, onProfile, open, onClose,
-  view, onView, onStar, onDuplicate, onDetails, onTrash, onRestore, onPurge,
-}) {
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState('modified');
-  const inTrash = view === 'trash';
-  const source = inTrash ? trash : docs;
-  const list = visibleDocs(source, { view: inTrash ? 'all' : view, query: q, sort });
-  const myName = me ? me.displayName || me.name || me.email || 'You' : 'You';
-  const empty = () => {
-    if (q.trim()) return 'Nothing matches that search.';
-    if (inTrash) return 'Trash is empty.';
-    if (view === 'starred') return 'Star a document to find it here.';
-    if (view === 'shared') return 'Nothing has been shared with you yet.';
-    if (view === 'mine' || view === 'all' || view === 'recent') return 'No documents yet. Create your first one.';
-    return 'Nothing here.';
-  };
+// Navigation only: which slice of the document list the workspace page shows.
+// The ids are the same ones docs/listing.js understands (all, recent, starred, mine, shared, trash).
+const MAIN = [['all', 'Home', Home], ['recent', 'Recent', Clock3], ['starred', 'Starred', Star]];
+const MORE = [['mine', 'Owned by me', FolderOpen], ['shared', 'Shared with me', Users]];
+
+function Item({ icon: Icon, label, active, onClick }) {
   return (
-    <>
-      <div className={`scrim ${open ? 'show' : ''}`} onClick={onClose} />
-      <nav className={`sidebar ${open ? 'open' : ''}`} aria-label="Documents" aria-hidden={!open}>
-        <div className="brand">
-          <span className="logo"><File /></span>
-          <span className="grow">Collab Editor</span>
-          <button className="icon-btn" onClick={onClose} aria-label="Close documents menu" title="Close menu"><Close /></button>
+    <button type="button" className={`side-nav-item ${active ? 'active' : ''}`} onClick={onClick} title={label} aria-current={active ? 'page' : undefined}>
+      <Icon size={16} /><span>{label}</span>
+    </button>
+  );
+}
+
+// Below this width the design shrinks the sidebar to an icon strip on its own.
+const NARROW = '(max-width: 1020px)';
+const useNarrow = () => {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW);
+    const on = () => setNarrow(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return narrow;
+};
+
+export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onLogout, onProfile, collapsed: wantCollapsed, onToggle }) {
+  // On narrow screens always use the icon strip, because it also carries Trash, Help, Profile and
+  // Sign out (the full layout hides those there).
+  const narrow = useNarrow();
+  const collapsed = wantCollapsed || narrow;
+  const myName = me ? me.displayName || me.name || me.email || 'You' : 'You';
+  const pick = (v) => onView(v);
+  const isActive = (v) => !inEditor && view === v;
+  return (
+    <aside className={`left-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Workspace navigation">
+      <div className="brand-row">
+        <div className="brand-icon"><BookOpen size={20} /></div>
+        {!collapsed && <div className="brand-copy"><b>collab<span>.</span></b><small>WORKSPACE</small></div>}
+        {!narrow && <button type="button" className="bare-icon side-collapse" title={collapsed ? 'Expand sidebar (Alt+Shift+O)' : 'Collapse sidebar (Alt+Shift+O)'} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggle}>
+          {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+        </button>}
+      </div>
+
+      {!collapsed && (
+        <>
+          <button type="button" className="create-btn" onClick={onNew} title="New document (Alt+Shift+N)"><Plus size={16} /> New document <span>Alt ⇧ N</span></button>
+          <div className="side-label">WORKSPACE</div>
+          <nav className="side-nav">
+            {MAIN.map(([id, label, Icon]) => <Item key={id} icon={Icon} label={label} active={isActive(id)} onClick={() => pick(id)} />)}
+          </nav>
+          <div className="side-label">DOCUMENTS</div>
+          <nav className="side-nav">
+            {MORE.map(([id, label, Icon]) => <Item key={id} icon={Icon} label={label} active={isActive(id)} onClick={() => pick(id)} />)}
+          </nav>
+          <div className="sidebar-bottom">
+            <Item icon={Trash2} label="Trash" active={isActive('trash')} onClick={() => pick('trash')} />
+            <Item icon={CircleHelp} label="Help & shortcuts" onClick={onHelp} />
+            <Item icon={Logout} label="Sign out" onClick={() => onLogout()} />
+            <button type="button" className="profile-row" onClick={onProfile} title="Profile and security" aria-label="Open profile and security">
+              <Avatar id={me?.id ?? myName} name={myName} size={25} />
+              <span><b>{myName}</b><small>{me?.email || 'Your account'}</small></span>
+            </button>
+          </div>
+        </>
+      )}
+
+      {collapsed && (
+        <div className="collapsed-nav">
+          {[...MAIN, ['new', 'New document', Plus], ...MORE, ['trash', 'Trash', Trash2], ['help', 'Help & shortcuts', CircleHelp]].map(([id, label, Icon]) => (
+            <button
+              key={id} type="button" title={label} aria-label={label}
+              className={isActive(id) ? 'active' : ''}
+              onClick={() => (id === 'new' ? onNew() : id === 'help' ? onHelp() : pick(id))}
+            >
+              <Icon size={18} />
+            </button>
+          ))}
+          <button type="button" title="Profile and security" aria-label="Profile and security" onClick={onProfile}><Avatar id={me?.id ?? myName} name={myName} size={24} /></button>
+          <button type="button" title="Sign out" aria-label="Sign out" onClick={() => onLogout()}><Logout size={18} /></button>
         </div>
-        <button className="btn-primary wide" onClick={onNew} title="New document (Alt+Shift+N). Also Alt+Shift+D duplicate, +R rename, +S star, +O menu"><Plus /> New document</button>
-        <label className="search">
-          <Search />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title or description" aria-label="Search documents" />
-        </label>
-        <div className="viewbar">
-          <select value={view} onChange={(e) => onView(e.target.value)} aria-label="Show documents">
-            {VIEWS.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
-          </select>
-          <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort documents" disabled={view === 'recent'}>
-            {SORTS.map((s) => <option key={s.id} value={s.id}>Sort: {s.label}</option>)}
-          </select>
-        </div>
-        <ul className="navlist">
-          {source === null && <li className="muted pad">Loading…</li>}
-          {source && list.length === 0 && <li className="muted pad">{empty()}</li>}
-          {list.map((d) => {
-            const isOwner = d.role === 'OWNER';
-            const canRename = d.role === 'OWNER' || d.role === 'EDITOR';
-            const who = isOwner ? 'You' : d.ownerName || 'Someone';
-            const when = inTrash ? `Trashed ${fmtWhen(d.deletedAt)}` : `${who} · ${fmtWhen(d.updatedAt)}`;
-            const tip = `${d.title || 'Untitled'}\nOwner: ${who}\nCreated: ${fmtWhen(d.createdAt)}\nModified: ${fmtWhen(d.updatedAt)}${d.description ? `\n${d.description}` : ''}`;
-            return (
-              <li key={d.id} className="navrow">
-                <button className={`navitem ${d.id === activeId ? 'active' : ''}`} onClick={() => !inTrash && onOpen(d)} disabled={inTrash} title={tip}>
-                  <File />
-                  <span className="grow">
-                    <span className="nav-title">{d.title || 'Untitled'}</span>
-                    <span className="nav-meta">{when}</span>
-                  </span>
-                  {!isOwner && !inTrash && <span className="tag">Shared</span>}
-                </button>
-                <span className="rowtools">
-                  {inTrash ? (
-                    <>
-                      <button className="icon-btn" onClick={() => onRestore(d)} aria-label={`Restore ${d.title}`} title="Restore"><Undo width={16} height={16} /></button>
-                      <button className="icon-btn danger" onClick={() => onPurge(d)} aria-label={`Delete ${d.title} forever`} title="Delete forever"><Trash width={16} height={16} /></button>
-                    </>
-                  ) : (
-                    <>
-                      <button className={`icon-btn star ${d.starred ? 'on' : ''}`} onClick={() => onStar(d)} aria-label={d.starred ? 'Remove star' : 'Star document'} aria-pressed={!!d.starred} title={d.starred ? 'Unstar' : 'Star'}><Star width={16} height={16} /></button>
-                      {canRename && <button className="icon-btn hover-only" onClick={() => onDetails(d)} aria-label={`Rename ${d.title}`} title="Rename / description"><Pencil width={16} height={16} /></button>}
-                      <button className="icon-btn hover-only" onClick={() => onDuplicate(d)} aria-label={`Duplicate ${d.title}`} title="Duplicate"><Copy width={16} height={16} /></button>
-                      {isOwner && <button className="icon-btn danger hover-only" onClick={() => onTrash(d)} aria-label={`Move ${d.title} to trash`} title="Move to trash"><Trash width={16} height={16} /></button>}
-                    </>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="me">
-          <button className="me-btn" onClick={onProfile} aria-label="Open profile and security" title="Profile and security">
-            <Avatar id={me?.id ?? myName} name={myName} size={32} />
-            <span className="grow ellipsis">{myName}</span>
-          </button>
-          <ThemeToggle />
-          <button className="icon-btn" onClick={() => onLogout()} aria-label="Sign out" title="Sign out"><Logout /></button>
-        </div>
-      </nav>
-    </>
+      )}
+    </aside>
   );
 }

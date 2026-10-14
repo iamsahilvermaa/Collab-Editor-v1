@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Calendar, CheckSquare, Clipboard, Clock, Code,
-  Copy, Eraser, Highlighter, ImageIcon, IndentIcon, Italic, LinkIcon, ListBullets, ListNumbers, Minus, OutdentIcon,
-  Outline, Paint, Plus, Printer, Quote, Redo, Replace, Rtl, Rule, Scissors, Search, SelectAll, SortAZ, SortZA,
+  Copy, Eraser, Highlighter, ImageIcon, IndentIcon, Italic, LinkIcon, ListBullets, ListNumbers, OutdentIcon,
+  Outline, Printer, Quote, Redo, Replace, Rtl, Rule, Scissors, Search, SelectAll, SortAZ, SortZA,
   Spaces, Strike, TableIcon, Underline, Undo, Unlink,
 } from './Icons.jsx';
-import { ALIGNS, FONTS, LINE_HEIGHTS, SIZES, ZOOMS } from '../editing/viewPrefs.js';
+import { ALIGNS, FONTS, LINE_HEIGHTS, SIZES } from '../editing/viewPrefs.js';
 
-// Word-style ribbon with four tabs. It only reports what the user clicked (onAction) or
-// changed (onView); Editor.jsx decides what to do. Buttons never take focus away from the
-// text box, so the selection stays where it was.
+// Ribbon with four tabs (Home, Insert, Edit, View). It only reports what the user clicked
+// (onAction) or changed (onView); Editor.jsx decides what to do. Buttons never take focus away
+// from the text box, so the selection stays where it was.
+// `children` is shown at the right end of the tab row (role, zoom...).
 const keepFocus = (e) => e.preventDefault();
 const SYMBOLS = ['©', '®', '™', '°', '•', '–', '—', '…', '→', '←', '↑', '↓', '✓', '✗', '±', '×', '÷', '≠', '≤', '≥', '€', '£', '¥', '§', '¶', '½', '¼', '¾'];
 const TABS = [['home', 'Home'], ['insert', 'Insert'], ['edit', 'Edit'], ['view', 'View']];
@@ -19,7 +20,7 @@ function Btn({ name, arg, label, shortcut, onAction, disabled, active, children 
   return (
     <button
       type="button"
-      className={`tb-btn ${active ? 'on' : ''}`}
+      className={`tool ${active ? 'is-active' : ''}`}
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active === undefined ? undefined : !!active}
@@ -32,28 +33,21 @@ function Btn({ name, arg, label, shortcut, onAction, disabled, active, children 
   );
 }
 
-export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, painter, onAction, onView }) {
+export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, onAction, onView, children }) {
   const [tab, setTab] = useState('home');
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const off = !canEdit;
   const common = { onAction, disabled: off };
-  const zi = ZOOMS.indexOf(view.zoom);
 
   return (
     <div className="ribbon">
-      <div className="tb-tabs" role="tablist" aria-label="Toolbar sections">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={`tb-tab ${tab === id ? 'on' : ''}`}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
+      <div className="editor-controls">
+        <div className="mode-switch" role="tablist" aria-label="Toolbar sections">
+          {TABS.map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>{label}</button>
+          ))}
+        </div>
+        <div className="editor-control-right">{children}</div>
       </div>
 
       <div className="toolbar" role="toolbar" aria-label={`${TABS.find((t) => t[0] === tab)[1]} tools`}>
@@ -70,9 +64,9 @@ export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, pain
             </div>
             <div className="tb-group">
               <select
-                className="tb-select tb-style"
+                className="tool-select tb-style"
                 aria-label="Paragraph style"
-                title={`Paragraph style (${mod}+Alt+0 to 6)`}
+                title={`Paragraph style (${mod}+Alt+0 to 3)`}
                 value={heading}
                 disabled={off}
                 onChange={(e) => {
@@ -112,7 +106,6 @@ export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, pain
               <Btn {...common} name="indent" label="Increase indent"><IndentIcon /></Btn>
             </div>
             <div className="tb-group">
-              <Btn {...common} name="painter" label="Format painter" active={!!painter}><Paint /></Btn>
               <Btn {...common} name="clear" label="Clear formatting"><Eraser /></Btn>
             </div>
           </>
@@ -135,7 +128,7 @@ export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, pain
             </div>
             <div className="tb-group">
               <select
-                className="tb-select"
+                className="tool-select"
                 aria-label="Insert symbol"
                 title="Insert symbol"
                 value=""
@@ -174,20 +167,15 @@ export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, pain
         {tab === 'view' && (
           <>
             <div className="tb-group">
-              <select className="tb-select" aria-label="Font" title="Font (only for you)" value={view.font} onChange={(e) => onView({ font: e.target.value })}>
+              <select className="tool-select" aria-label="Font" title="Font (only for you)" value={view.font} onChange={(e) => onView({ font: e.target.value })}>
                 {FONTS.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
               </select>
-              <select className="tb-select tb-size" aria-label="Font size" title="Font size (only for you)" value={view.size} onChange={(e) => onView({ size: Number(e.target.value) })}>
+              <select className="tool-select tb-size" aria-label="Font size" title="Font size (only for you)" value={view.size} onChange={(e) => onView({ size: Number(e.target.value) })}>
                 {SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>
             <div className="tb-group">
-              <Btn onAction={() => onView({ zoom: ZOOMS[Math.max(0, zi - 1)] })} disabled={zi <= 0} name="zoomOut" label="Zoom out"><Minus /></Btn>
-              <span className="tb-zoom" aria-live="polite">{view.zoom}%</span>
-              <Btn onAction={() => onView({ zoom: ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)] })} disabled={zi >= ZOOMS.length - 1} name="zoomIn" label="Zoom in"><Plus /></Btn>
-            </div>
-            <div className="tb-group">
-              <select className="tb-select tb-size" aria-label="Line spacing" title="Line spacing (only for you)" value={view.lh} onChange={(e) => onView({ lh: Number(e.target.value) })}>
+              <select className="tool-select tb-size" aria-label="Line spacing" title="Line spacing (only for you)" value={view.lh} onChange={(e) => onView({ lh: Number(e.target.value) })}>
                 {LINE_HEIGHTS.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
             </div>
@@ -217,4 +205,3 @@ export default function Toolbar({ canEdit, heading, view, canUndo, canRedo, pain
     </div>
   );
 }
-

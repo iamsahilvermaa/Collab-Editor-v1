@@ -225,7 +225,8 @@ public class LiveDocuments {
     }
     if (savedRevision > 0) {
       try {
-        publisher.saved(live.id(), savedRevision); // lock ke bahar: socket par likhna dheema ho sakta hai
+        publisher.saved(
+            live.id(), savedRevision); // lock ke bahar: socket par likhna dheema ho sakta hai
       } catch (RuntimeException e) {
         log.debug("[live] saved notice doc {}: {}", live.id(), e.getMessage());
       }

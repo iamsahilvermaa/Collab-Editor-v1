@@ -57,7 +57,7 @@ export const api = {
   me: () => request('GET', '/auth/me'),
   listDocs: async () => asList(await request('GET', '/documents')).map(normalizeDoc),
   listTrash: async () => asList(await request('GET', '/documents/trash')).map(normalizeDoc),
-  createDoc: (title, description = '') => request('POST', '/documents', { title, content: '', description }),
+  createDoc: (title, description = '', content = '') => request('POST', '/documents', { title, content, description }),
   updateDoc: (id, fields) => request('PATCH', `/documents/${id}`, fields), // {title?, description?}
   duplicateDoc: (id) => request('POST', `/documents/${id}/duplicate`),
   starDoc: (id, on) => request(on ? 'PUT' : 'DELETE', `/documents/${id}/star`),
