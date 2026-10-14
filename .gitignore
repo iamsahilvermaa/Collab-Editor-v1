@@ -1,8 +1,23 @@
-target/
+# Sensitive configuration
+backend/config/
 .env
-*.log
-.DS_Store
+.env.*
+!.env.example
+
+# Java / Maven
+target/
+*.class
+
+# Node / React
+node_modules/
+dist/
+
+# IDE
 .idea/
 *.iml
 .vscode/
-node_modules/
+
+# Logs
+*.log
+
+
