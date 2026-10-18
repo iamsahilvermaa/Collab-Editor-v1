@@ -12,7 +12,8 @@ import ShareModal from './components/ShareModal.jsx';
 import ShortcutsModal from './components/ShortcutsModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import Toasts from './components/Toasts.jsx';
-import { clearUserDrafts, hasAnyDraft } from './editing/merge.js';
+import { clearLegacyDrafts } from './editing/legacyDrafts.js';
+import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
 
 const NAV_KEY = 'collab.sidebar';
 const readCollapsed = () => {
@@ -29,8 +30,7 @@ export default function App() {
   const [shareDoc, setShareDoc] = useState(null);
   const [active, setActive] = useState(null); // {id, title, role}
   const [me, setMe] = useState(null);
-  const meRef = useRef(null); // read by logout without making it change whenever `me` loads
-  meRef.current = me;
+  useEffect(() => { clearLegacyDrafts(); }, []); // text kept on this device by older versions of the editor
   const [toasts, setToasts] = useState([]);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [newOpen, setNewOpen] = useState(false);
@@ -56,16 +56,18 @@ export default function App() {
   }), []);
 
   const logout = useCallback((msg) => {
-    // Explicit sign-out (no message): unsaved local copies must not stay on a shared computer, so ask first.
-    // Session expiry (a message) keeps them, so the work is recovered after signing in again.
-    const meNow = meRef.current;
-    if (typeof msg !== 'string' && meNow?.id) {
-      if (hasAnyDraft(meNow.id) && !confirm('You have changes that are not saved to the server yet. Sign out and discard them?')) return;
-      const uid = meNow.id;
-      setTimeout(() => clearUserDrafts(uid), 100); // after the editor unmounted (it writes a last copy)
-    }
-    setToken(null); setTok(null); setActive(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
-    if (typeof msg === 'string' && msg) toast(msg, 'warn');
+    const finish = () => {
+      setToken(null); setTok(null); setActive(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
+      if (typeof msg === 'string' && msg) toast(msg, 'warn');
+    };
+    // Session expiry (a message): unsent changes stay on this device and come back after signing in again.
+    if (typeof msg === 'string') { finish(); return; }
+    // Explicit sign-out: unsent text must not stay on a shared computer, so ask first, then remove it.
+    hasAnyBackup().then((has) => {
+      if (has && !confirm('You have changes that are not saved to the server yet. Sign out and discard them?')) return;
+      finish();
+      setTimeout(() => { clearAllBackups(); }, 500); // after the editor closed (it writes a last copy)
+    });
   }, [toast]);
 
   const guard = useCallback((err) => {

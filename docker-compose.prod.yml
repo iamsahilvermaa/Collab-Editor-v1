@@ -56,11 +56,11 @@ services:
 
   app1:
     <<: *app
-    environment: { <<: *env, NODE_ID: app1 }
+    environment: *env
 
   app2:
     <<: *app
-    environment: { <<: *env, NODE_ID: app2 }
+    environment: *env
 
   nginx:
     image: nginx:1.27-alpine

@@ -3,7 +3,6 @@ package com.collab.document;
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.VersionDetail;
 import com.collab.document.dto.VersionSummary;
-import com.collab.live.LiveDocuments;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -19,17 +18,17 @@ public class DocumentVersionService {
   private final DocumentService documentService;
   private final DocumentVersionRepository versions;
   private final DocumentRepository documents;
-  private final LiveDocuments live;
+  private final DocumentCopyService copies;
 
   public DocumentVersionService(
       DocumentService documentService,
       DocumentVersionRepository versions,
       DocumentRepository documents,
-      LiveDocuments live) {
+      DocumentCopyService copies) {
     this.documentService = documentService;
     this.versions = versions;
     this.documents = documents;
-    this.live = live;
+    this.copies = copies;
   }
 
   public List<VersionSummary> list(AuthUser user, UUID documentId) {
@@ -44,17 +43,17 @@ public class DocumentVersionService {
     return VersionDetail.of(findVersion(documentId, versionId));
   }
 
-  /** Abhi ke text ka naam wala version. Document khula ho to uska live text, warna DB wala. */
+  /**
+   * A named version of the stored copy of the page. The editor sends its pending copy first (see
+   * VersionsPanel's onBeforeVersion), so the copy is at most a moment behind what is on screen.
+   */
   public VersionSummary createManual(AuthUser user, UUID documentId, String label) {
     requireEditor(user, documentId);
     String content =
-        live.currentText(documentId)
-            .orElseGet(
-                () ->
-                    documents
-                        .findById(documentId)
-                        .map(Document::getContent)
-                        .orElseThrow(DocumentNotFoundException::new));
+        documents
+            .findById(documentId)
+            .map(Document::getContent)
+            .orElseThrow(DocumentNotFoundException::new);
     String cleanLabel = label == null || label.isBlank() ? null : label.trim();
     DocumentVersion saved =
         versions.save(
@@ -63,13 +62,14 @@ public class DocumentVersionService {
   }
 
   /**
-   * Document ko is version ke text par le jao. Restore se pehle ka text PRE_RESTORE version mein
-   * bach jata hai, to galti ho to wapas aa sakte ho. Connected users ko change live dikhta hai.
+   * Puts the stored copy back to this version's text. The text from before is kept as a
+   * PRE_RESTORE version, so a mistake can be undone. The restoring editor then writes the same text
+   * into the live page (RichEditor.restoreHtml), which is how other editors see it.
    */
   public void restore(AuthUser user, UUID documentId, UUID versionId) {
     requireEditor(user, documentId);
     DocumentVersion version = findVersion(documentId, versionId);
-    live.restore(documentId, user.id(), version.getContent());
+    copies.restore(documentId, user.id(), version.getContent());
   }
 
   // ---- helpers ----

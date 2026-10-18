@@ -1,58 +1,47 @@
-# Collab Editor frontend (React + Vite)
+# Collab Editor frontend (React + Vite + Tiptap + Yjs)
 
 ## Run
 ```bash
 cd frontend
 npm install
-npm test            # client OT simulation (no install needed, plain node)
+npm test            # unit tests (plain node); yjs.test.mjs needs the installed packages
 npm run dev         # http://localhost:5173, proxies /api and /ws to :8080
 npm run build       # writes into backend/src/main/resources/static/app
 ```
-After `npm run build`, open http://localhost:8080/app/index.html.
-If that page returns 401/403, add `/app/**` next to `/ws-test.html` in your
-Spring Security permit-all list.
+After `npm run build`, open http://localhost:8080/app/index.html. The built bundle is not kept in the
+repo; Docker builds it. Test with two people: one normal window and one private window, signed in as
+raj@test.com and priya@test.com (the token is kept per tab in sessionStorage).
 
-Test with two people: open one normal window and one private window, sign in
-as raj@test.com and priya@test.com (the token is kept per tab in sessionStorage).
+## How the editor works
+The page is a Tiptap editor whose content is a shared Yjs document. One WebSocket
+(`/ws/yjs/{documentId}`, protocol in `docs/WS-PROTOCOL.md`) carries everything:
+- the page (Yjs updates) and who is here (Yjs awareness: name, role, typing, cursor),
+- from the server: my identity and role, role changes and renames (INFO frames),
+- to the server: the page as HTML (COPY frame), which search, versions, print and the document list read.
+
+`Editor.jsx` is the screen (top bar, page, status bar, banners); `rich/RichEditor.jsx` is the Tiptap page.
 
 ## Layout
-- `src/ot/ot.js`      transform, apply, diff, caret mapping (port of Ot.java rules)
-- `src/ot/client.js`  inflight + buffer state machine
-- `src/ot/simulation.test.mjs`  5000 random runs, N clients, random delay
-- `src/protocol.js`   WebSocket + message shapes (only place with field-name guesses)
-- `src/editing/format.js`  pure text-formatting helpers used by the toolbar (+ `format.test.mjs`)
-- `src/editing/history.js`  undo/redo that stays correct while others type (+ `history.test.mjs`)
-- `src/editing/durable.js`  remembers what the server has saved (`saved` + `epoch`) and, after a server restart, puts back accepted edits the server forgot (+ `restart.test.mjs`: 600 randomized runs with crashes)
-- `src/editing/typing.js`  "X is typing" sender (throttled, idle stop) and expiry of other people's signals (+ `typing.test.mjs`)
-- `src/editing/find.js`  find / replace helpers (+ `find.test.mjs`)
-- `src/editing/viewPrefs.js`  font, size, zoom, line spacing, alignment, direction, spell check; saved per browser
-- `src/components/Toolbar.jsx`  ribbon with 4 tabs (Home, Insert, Edit, View)
-- `src/components/FindBar.jsx`, `FindLayer.jsx`  find/replace bar and match highlighting
-- `src/components/`   Login, Sidebar (navigation), Workspace (document grid/list), Editor (top bar, writing page, status bar), SidePanel (History / Outline / People / Activity), ShareModal, NewDocModal (templates), DocDetailsModal, ProfileModal, ShortcutsModal, Modal, Toasts
-- `src/styles.css`    the whole design (tokens, light/dark themes) in one file; the last section ("Integration layer") styles the parts the editor needs on top of the base design
-- Icons come from `lucide-react`; `components/Icons.jsx` is a small local set used for a few extra icons and the toolbar
+- `src/rich/yjsProvider.js`  the socket client: replay, send, ACKs, reconnect, INFO, COPY, `busy`, device backup (+ `yjs.test.mjs`, two clients converge)
+- `src/rich/frames.js`  frame tags and the pure encode/parse helpers (+ `frames.test.mjs`)
+- `src/rich/localBackup.js`  unsent changes kept in IndexedDB until the server confirms them (+ `localBackup.test.mjs`)
+- `src/rich/seqTracker.js`  notices a missing update number (+ test)
+- `src/rich/yjsSeed.js`  builds the Yjs page from stored HTML, the first time an old document is opened
+- `src/rich/RichEditor.jsx`, `collab.js`, `extensions.js`  the Tiptap editor and its Yjs extensions
+- `src/rich/Dock.jsx`, `RichFind.jsx`  floating toolbar; find and replace (+ `find.js`, `findcore.js`, tests)
+- `src/rich/html.js`, `diff.js`  HTML cleaning and conversion of old Markdown documents, outline and counts; version compare (+ tests)
+- `src/editing/`  `format.js` (helpers and Markdown conversion for old documents), `render.js` (print), `viewPrefs.js` (font, zoom, spacing; saved per browser), `typing.js` ("X is typing"), `legacyDrafts.js` (removes text drafts left by older versions)
+- `src/components/`  Login, Sidebar, Workspace (document list), Editor, SidePanel (History / Outline / People / Activity), ShareModal, NewDocModal, DocDetailsModal, ProfileModal, ShortcutsModal, Modal, Toasts and small pieces
+- `src/protocol.js`  close codes and the user colour
+- `src/styles.css`  the whole design (light and dark); `src/rich/rich.css` for the page
 
-Not in this app (the backend has no support for them): comments, folders, storage quotas, Google sign-in, link-sharing options. Documents are plain text; the toolbar writes Markdown into it.
+## Behaviour worth knowing
+- **Offline / flaky network:** typing continues and merges when the connection returns. While the server has not confirmed changes for 1.5 s, the whole page state is stored on the device and comes back (merged) the next time the same person opens the document. An explicit sign-out asks first, then removes it; a session that merely expires keeps it. Without IndexedDB, closing the tab with unconfirmed changes shows the browser's "leave site?" question.
+- **Old documents:** a document written before the Yjs move is seeded from its stored HTML (or Markdown, converted) by the first editor who opens it. A viewer builds the same page locally and sends nothing until made an editor.
+- **Roles:** the server enforces them. The page is read-only until the first full load (page, identity and stored copy), then follows the role the server reports, including live changes.
+- **HTML copy:** one editor writes it about 2 s after typing stops; the others write it at most every 30 s as a safety net. Saving or restoring a version sends a fresh copy first.
+- **Sanitising:** HTML from other people and from old versions passes through an allow-list (`rich/html.js: cleanHtml`) and then the editor's schema.
+- Undo and redo are per person (Yjs) and are not cleared by a reconnect.
 
-## Assumptions to verify against docs/WS-PROTOCOL.md
-- Envelope `{type, data}`; `ack.data.revision`; `op.data = {from, revision, ops}`.
-- `joined.data` has `text`, `revision`, `you.{userId,role}`. Online users are read from
-  `users`/`participants`/`presence`/`members` (whichever exists).
-- `presence_join/update` carry `{userId, role, name|displayName|email}`; `presence_leave` carries `userId`.
-- Document list items have `id`, `title`, optionally `role`; versions have `id, kind, label, createdAt`.
-- Same-position insert tie-break: the op ordered first on the server stays left.
-
-## Known gaps
-- Live cursors of other users are not drawn: the server has no cursor message yet.
-- **Layout decision:** this is a flowing web document (one continuous canvas, like Google Docs without print pages). Page size, margins, headers/footers, page breaks and multi-column layouts are out of scope.
-- The toolbar works on plain text: Bold, Italic, Underline, Highlight, headings, lists and quotes insert Markdown/HTML-style marks (`**bold**`, `_italic_`, `<u>underline</u>`, `==highlight==`, `# Heading`) instead of real styling, because the server only syncs plain text. Font, size, zoom, line spacing, alignment and RTL are local to each browser (they apply to the whole page, not to a selection).
-- Images are stored as HTML `<img>` tags in the shared text (URL or a small data URL from this device), with alt text, caption, width and wrap/align. They are not drawn inside the textarea; collaborators still see the same markup.
-- Format painter copies Markdown/HTML marks from a selection and paints them onto the next selection. Keep-with-next is a paginated-Word feature, so it is not used here.
-- Outline (side panel) lists headings; Insert → table of contents writes a heading list into the document.
-- Undo/redo is per person: it only reverts your own edits and keeps what others typed. It is cleared when the connection is re-established.
-- No comments or AI panel.
-- If your role is not found in the `joined` message, the page lets you try editing and the server still enforces permissions. Open the browser console: the `joined` message is logged as `[collab] joined`.
-- After a dropped connection, unconfirmed edits are kept and merged back in (`editing/merge.js`).
-- If the server crashes before saving, the edits it had accepted are still on screen in every connected browser; on reconnect the first browser puts them back (`editing/durable.js`). Limits: edits are lost only if no browser that saw them is still open, and when two browsers restore at the same moment the same line can appear twice (reconnects are spread out with random delay to make this rare).
-- Title changes are pushed live (`title_changed`); description changes are not.
-
+## Not in this app
+Comments, folders, storage quotas, Google sign-in, link-sharing options, pages/headers/footers (the page is one flowing canvas), picture cropping.

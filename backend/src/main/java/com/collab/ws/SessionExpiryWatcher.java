@@ -11,8 +11,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Har 5 second mein dekhta hai kis WebSocket ka JWT expire ho gaya, aur use band kar deta hai.
- * (Chalte hue connection par token dobara check nahi hota, isliye ye zaroori hai.)
+ * Every 5 seconds, closes the sockets whose JWT has expired. (A token is only checked when the
+ * connection opens and when a frame arrives, so an idle socket would otherwise outlive it.)
  */
 @Component
 public class SessionExpiryWatcher {
@@ -20,11 +20,11 @@ public class SessionExpiryWatcher {
   private static final Logger log = LoggerFactory.getLogger(SessionExpiryWatcher.class);
   private static final long EVERY_SECONDS = 5;
 
-  private final DocumentWebSocketHandler handler;
+  private final YjsRelayHandler yjs;
   private ScheduledExecutorService scheduler;
 
-  public SessionExpiryWatcher(DocumentWebSocketHandler handler) {
-    this.handler = handler;
+  public SessionExpiryWatcher(YjsRelayHandler yjs) {
+    this.yjs = yjs;
   }
 
   @PostConstruct
@@ -41,13 +41,13 @@ public class SessionExpiryWatcher {
 
   void sweep() {
     try {
-      int closed = handler.closeExpired(Instant.now());
+      int closed = yjs.closeExpired(Instant.now());
       if (closed > 0) {
-        log.info("[ws] {} session band hue (token expire)", closed);
+        log.info("[ws] {} sockets closed (token expired)", closed);
       }
     } catch (RuntimeException e) {
-      // Ek galti se watcher band na ho, warna aage koi token expire hone par band nahi hoga
-      log.error("[ws] expiry sweep fail: {}", e.getMessage());
+      // One failure must not stop the watcher, or nothing would ever be closed again.
+      log.error("[ws] expiry sweep failed: {}", e.getMessage());
     }
   }
 

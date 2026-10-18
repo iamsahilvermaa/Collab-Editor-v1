@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.VersionSummary;
-import com.collab.live.LiveDocuments;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,9 +22,9 @@ class DocumentVersionServiceTest {
   private final DocumentService documentService = mock(DocumentService.class);
   private final DocumentVersionRepository versions = mock(DocumentVersionRepository.class);
   private final DocumentRepository documents = mock(DocumentRepository.class);
-  private final LiveDocuments live = mock(LiveDocuments.class);
+  private final DocumentCopyService copies = mock(DocumentCopyService.class);
   private final DocumentVersionService service =
-      new DocumentVersionService(documentService, versions, documents, live);
+      new DocumentVersionService(documentService, versions, documents, copies);
 
   private final UUID userId = UUID.randomUUID();
   private final UUID docId = UUID.randomUUID();
@@ -62,16 +61,16 @@ class DocumentVersionServiceTest {
     assertThrows(
         DocumentAccessDeniedException.class, () -> service.restore(user, docId, versionId));
     assertThrows(DocumentAccessDeniedException.class, () -> service.createManual(user, docId, "x"));
-    verify(live, never()).restore(any(), any(), any());
+    verify(copies, never()).restore(any(), any(), any());
   }
 
   @Test
-  void editorRestoreGoesThroughLiveDocuments() {
+  void editorRestoreGoesThroughTheCopyService() {
     accessIs(Access.EDITOR);
 
     service.restore(user, docId, versionId);
 
-    verify(live).restore(docId, userId, "old text");
+    verify(copies).restore(docId, userId, "old text");
   }
 
   @Test
@@ -80,19 +79,20 @@ class DocumentVersionServiceTest {
 
     assertThrows(
         DocumentNotFoundException.class, () -> service.restore(user, docId, UUID.randomUUID()));
-    verify(live, never()).restore(any(), any(), any());
+    verify(copies, never()).restore(any(), any(), any());
   }
 
   @Test
-  void manualVersionUsesLiveTextWhenDocumentIsOpen() {
-    accessIs(Access.EDITOR);
-    when(live.currentText(docId)).thenReturn(Optional.of("typing right now"));
+  void manualVersionIsCutFromTheStoredCopy() {
+    accessIs(Access.OWNER);
+    Document doc = new Document(userId, "Title", "saved in db");
+    when(documents.findById(docId)).thenReturn(Optional.of(doc));
 
     VersionSummary summary = service.createManual(user, docId, "  Draft 1  ");
 
     ArgumentCaptor<DocumentVersion> saved = ArgumentCaptor.forClass(DocumentVersion.class);
     verify(versions).save(saved.capture());
-    assertEquals("typing right now", saved.getValue().getContent());
+    assertEquals("saved in db", saved.getValue().getContent());
     assertEquals(VersionKind.MANUAL, saved.getValue().getKind());
     assertEquals("Draft 1", saved.getValue().getLabel());
     assertEquals(userId, saved.getValue().getCreatedBy());
@@ -100,16 +100,11 @@ class DocumentVersionServiceTest {
   }
 
   @Test
-  void manualVersionFallsBackToDatabaseTextWhenDocumentIsClosed() {
+  void manualVersionOfAMissingDocumentIsNotFound() {
     accessIs(Access.OWNER);
-    when(live.currentText(docId)).thenReturn(Optional.empty());
-    Document doc = new Document(userId, "Title", "saved in db");
-    when(documents.findById(docId)).thenReturn(Optional.of(doc));
+    when(documents.findById(docId)).thenReturn(Optional.empty());
 
-    service.createManual(user, docId, null);
-
-    ArgumentCaptor<DocumentVersion> saved = ArgumentCaptor.forClass(DocumentVersion.class);
-    verify(versions).save(saved.capture());
-    assertEquals("saved in db", saved.getValue().getContent());
+    assertThrows(DocumentNotFoundException.class, () -> service.createManual(user, docId, null));
+    verify(versions, never()).save(any(DocumentVersion.class));
   }
 }

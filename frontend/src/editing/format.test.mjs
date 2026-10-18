@@ -1,7 +1,10 @@
 // Unit tests for the toolbar formatting helpers.
 // Run: node src/editing/format.test.mjs
 import assert from 'node:assert/strict';
-import { ACTIONS, applyFormat, counts, headingAt, headingsIn, insertImage, linkAt, sampleFormat, unlink } from './format.js';
+import {
+  ACTIONS, applyFormat, bookmark, bookmarksIn, counts, hasToc, headingAt, headingsIn, insertImage, linkAt, linkInfoAt,
+  safeHref, sampleFormat, setLink, unlink, updateToc,
+} from './format.js';
 
 const run = (name, text, s, e) => ACTIONS[name](text, s, e);
 const eq = (got, text, start, end = start) => assert.deepEqual(got, { text, start, end });
@@ -102,7 +105,7 @@ const sampled = sampleFormat('**hello** world', 2, 7);
 assert.deepEqual(sampled.marks, ['bold']);
 eq(applyFormat('plain word', 0, 5, sampled), '**plain** word', 2, 7);
 eq(run('codeblock', 'a', 0, 1), '```\na\n```\n', 4, 5);
-eq(run('toc', '# One\n\n## Two\n', 0, 0), '## Contents\n- One\n  - Two\n# One\n\n## Two\n', 26);
+eq(run('toc', '# One\n\n## Two\n', 0, 0), '## Contents\n- [One](#one)\n  - [Two](#two)\n# One\n\n## Two\n', 42);
 assert.deepEqual(headingsIn('# A\ntext\n## B').map((h) => h.title), ['A', 'B']);
 
 const img = insertImage('x', 1, 1, { url: 'https://example.com/p.png', alt: 'cat', caption: 'A cat', width: '50%', align: 'center' });
@@ -112,7 +115,79 @@ assert.equal(insertImage('x', 1, 1, { url: 'javascript:alert(1)' }).text, 'x');
 assert.deepEqual(linkAt('[docs](https://a)', 3), { from: 0, to: 17, label: 'docs', url: 'https://a' });
 eq(unlink('see [docs](https://a) now', 6, 6), 'see docs now', 4, 8);
 
-assert.deepEqual(counts('Hello world.\n\nNext paragraph here.'), { words: 5, chars: 34, paragraphs: 2, minutes: 1 });
+assert.deepEqual(counts('Hello world.\n\nNext paragraph here.'), { words: 5, chars: 32, paragraphs: 2, minutes: 1 });
 assert.deepEqual(counts(''), { words: 0, chars: 0, paragraphs: 0, minutes: 0 });
+
+
+// ---- Word count ignores markup ----
+assert.deepEqual(counts('# Title\n\n- one two\n- three **four**\n'), { words: 5, chars: 22, paragraphs: 2, minutes: 1 });
+assert.equal(counts('![x](http://a/b.png) <u>hi</u> [site](https://a.com)').words, 2);
+assert.equal(counts('```\n```\n---\n').words, 0);
+assert.equal(counts('word '.repeat(450)).minutes, 2);
+
+// ---- Table of contents: links, update, no duplicates ----
+const doc = '# Intro\n\n## Intro\n\n### Deep **dive**\n';
+const withToc = ACTIONS.toc(doc, 0, 0).text;
+assert.ok(withToc.startsWith('## Contents\n- [Intro](#intro)\n  - [Intro](#intro-2)\n    - [Deep dive](#deep-dive)\n'));
+assert.ok(hasToc(withToc) && !hasToc(doc));
+assert.equal(ACTIONS.toc(withToc, 0, 0).text, withToc);                       // inserting again refreshes, never duplicates
+const edited = withToc.replace('### Deep **dive**', '### Deeper\n## Added');
+const refreshed = updateToc(edited, 0).text;
+assert.ok(refreshed.includes('[Deeper](#deeper)') && refreshed.includes('[Added](#added)') && !refreshed.includes('deep-dive'));
+assert.equal((refreshed.match(/## Contents/g) || []).length, 1);
+assert.equal(updateToc('# A\n', 0).text, '# A\n');                          // no TOC -> unchanged
+assert.ok(ACTIONS.toc('no headings', 0, 0).text.includes('_No headings yet._'));
+// a bullet list right under the TOC is not swallowed by an update
+const keep = updateToc('## Contents\n- [A](#a)\n- my own bullet\n# A\n', 0).text;
+assert.ok(keep.includes('- my own bullet'));
+// headings inside code blocks are ignored
+assert.deepEqual(headingsIn('```\n# no\n```\n# yes').map((h) => h.title), ['yes']);
+// caret survives a refresh
+const stale = '## Contents\n- [A](#a)\n# A\n## B\nend';
+const moved = updateToc(stale, stale.indexOf('end'), stale.indexOf('end'));
+assert.equal(moved.text.slice(moved.start), 'end');
+
+// ---- Restart / continue numbering ----
+const nums = (t, s = 0, e = s) => ACTIONS.restartNumbering(t, s, e).text;
+assert.equal(nums('1. a\n2. b\n3. c\n4. d\n', 8), '1. a\n1. b\n2. c\n3. d\n');       // restart from the item under the caret
+assert.equal(nums('5. a\n6. b\n', 0), '1. a\n2. b\n');
+assert.equal(nums('plain\n', 0), 'plain\n');                                      // not a list: unchanged
+assert.equal(nums('3. a\n4. b\n   9. x\n   9. y\n5. c\n', 0), '1. a\n2. b\n   1. x\n   2. y\n3. c\n');   // nested levels renumber too
+assert.equal(nums('1. a\n- bullet\n2. b\n', 0), '1. a\n- bullet\n2. b\n');
+const cont = (t, s) => ACTIONS.continueNumbering(t, s, s).text;
+assert.equal(cont('1. a\n2. b\n\ntext\n\n1. c\n2. d\n', 17), '1. a\n2. b\n\ntext\n\n3. c\n4. d\n');
+assert.equal(cont('1. a\n2. b\n', 0), '1. a\n2. b\n');                           // first list: stays 1.
+assert.equal(cont('1. a\n   1. x\n2. b\n   1. y\n', 15), '1. a\n   1. x\n2. b\n   1. y\n');   // a nested list never continues another parent's
+assert.equal(cont('1. a\n   1. x\n   2. y\n\n   1. z\n', 22), '1. a\n   1. x\n   2. y\n\n   3. z\n'); // ...but does continue within the same parent
+eq(ACTIONS.restartNumbering('9. a\n10. b\n', 0, 0), '1. a\n2. b\n', 0, 9);       // digit count changes: selection covers the list
+
+// ---- Links ----
+assert.equal(safeHref('javascript:alert(1)'), '');
+assert.equal(safeHref('JaVaScRiPt:alert(1)'), '');
+assert.equal(safeHref('data:text/html,x'), '');
+assert.equal(safeHref('//evil.com'), '');
+assert.equal(safeHref('example.com/a'), 'https://example.com/a');
+assert.equal(safeHref('mailto:a@b.co'), 'mailto:a@b.co');
+assert.equal(safeHref('#intro'), '#intro');
+assert.equal(safeHref('not a url'), '');
+assert.deepEqual(linkInfoAt('see [docs](https://a) now', 6, 6), { existing: true, label: 'docs', url: 'https://a' });
+assert.deepEqual(linkInfoAt('see docs now', 4, 8), { existing: false, label: 'docs', url: '' });
+eq(setLink('see docs now', 4, 8, '', 'example.com'), 'see [docs](https://example.com) now', 31);
+eq(setLink('see [docs](https://a) now', 6, 6, 'Docs', 'https://b'), 'see [Docs](https://b) now', 21);   // edit in place
+eq(setLink('abc', 1, 1, 'X', 'https://a.com', { fresh: true }), 'a[X](https://a.com)bc', 19);
+assert.equal(setLink('x', 0, 1, 'a', 'javascript:alert(1)').text, 'x');
+assert.equal(setLink('', 0, 0, 'we]ird [x]', 'https://a.com/(x)').text, '[we ird x](https://a.com/(x%29)');
+assert.equal(setLink('', 0, 0, '', 'https://a.com').text, '[https://a.com](https://a.com)');
+// removing a link keeps its text; round-trip with unlink
+assert.equal(unlink(setLink('hello', 0, 5, '', 'https://a.com').text, 2, 2).text, 'hello');
+
+// ---- Bookmarks ----
+eq(bookmark('hello', 2, 4, 'my mark'), 'he<a id="my-mark"></a>llo', 22, 24);
+assert.equal(bookmark('# Title', 0, 0, 'top').text, '# <a id="top"></a>Title');          // never breaks the heading prefix
+assert.equal(bookmark('- item', 0, 0, 'x').text, '- <a id="x"></a>item');
+assert.equal(bookmark('x', 0, 0, '!!!').text, 'x');                                  // invalid name
+const bm = bookmark('hello', 0, 0, 'a').text;
+assert.equal(bookmark(bm, 3, 3, 'a').text, bm);                                       // names are unique
+assert.deepEqual(bookmarksIn(`${bm} and <a id="b-2"></a>`).map((b) => b.name), ['a', 'b-2']);
 
 console.log('format helpers OK');

@@ -17,3 +17,21 @@ jobs:
           cache: maven
       # verify = compile + tests + spotless format check
       - run: mvn -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # unit tests, including yjs.test.mjs against the real Yjs packages
+      - run: npm test
+      # the production bundle must build (it is what the Docker image serves)
+      - run: npm run build

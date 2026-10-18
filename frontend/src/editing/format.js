@@ -5,6 +5,8 @@
 // easy to test and it works with the plain-text OT model (the Editor turns the
 // before/after difference into insert/delete ops).
 
+import { makeSlugger, plainTitle, visibleText } from './textutil.js';
+
 const result = (text, start, end = start) => ({ text, start, end });
 
 // Start and end index of the lines touched by the selection.
@@ -306,7 +308,7 @@ export function safeImageUrl(url) {
   return '';
 }
 
-const ALIGN_CSS = {
+export const ALIGN_CSS = {
   left: 'display:block;margin:0 auto 0 0;',
   center: 'display:block;margin:0 auto;',
   right: 'display:block;margin:0 0 0 auto;',
@@ -329,26 +331,75 @@ export function insertImage(text, start, end, opts = {}) {
   return insertText(text, start, end, `${before}${body}${after}`);
 }
 
+// Headings outside code blocks, in document order. `slug` is the anchor the renderer puts on the
+// heading and the table of contents links to.
 export function headingsIn(text) {
   const out = [];
+  const slug = makeSlugger();
   let pos = 0;
+  let fenced = false;
   const lines = text.split('\n');
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const m = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
-    if (m) out.push({ level: m[1].length, title: m[2], pos, line: i });
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    else if (!fenced) {
+      const m = /^(#{1,6})\s+(.+?)\s*$/.exec(line);
+      if (m) out.push({ level: m[1].length, title: m[2], pos, line: i, slug: slug(m[2]) });
+    }
     pos += line.length + 1;
   }
   return out;
 }
 
-export function insertToc(text, start, end) {
+// ---- Table of contents -------------------------------------------------------------------------
+// A TOC is a "## Contents" heading followed by link items ("- [Title](#slug)", indented by level).
+const TOC_HEAD = /^##\s+Contents\s*$/;
+const TOC_ITEM = /^\s*- \[[^\]]*\]\(#[^)]*\)\s*$|^_No headings yet\._\s*$/;
+
+function tocRange(text) {
+  const lines = text.split('\n');
+  let pos = 0;
+  let fenced = false;
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) fenced = !fenced;
+    else if (!fenced && TOC_HEAD.test(lines[i])) {
+      let end = pos + lines[i].length + 1;
+      for (let j = i + 1; j < lines.length && TOC_ITEM.test(lines[j]); j++) end += lines[j].length + 1;
+      return { from: pos, to: Math.min(end, text.length) };
+    }
+    pos += lines[i].length + 1;
+  }
+  return null;
+}
+
+export const hasToc = (text) => tocRange(text) !== null;
+
+function tocBlock(text) {
   const items = headingsIn(text)
     .filter((h) => h.title.toLowerCase() !== 'contents')
-    .map((h) => `${'  '.repeat(Math.max(0, h.level - 1))}- ${h.title}`);
-  const block = `## Contents\n${items.length ? `${items.join('\n')}\n` : '_No headings yet._\n'}`;
+    .map((h) => {
+      const label = plainTitle(h.title).replace(/[[\]]/g, '') || 'Untitled';
+      return `${'  '.repeat(Math.max(0, h.level - 1))}- [${label}](#${h.slug})`;
+    });
+  return `## Contents\n${items.length ? `${items.join('\n')}\n` : '_No headings yet._\n'}`;
+}
+
+// Rebuild the existing table of contents from the current headings. No TOC -> text unchanged.
+export function updateToc(text, start, end = start) {
+  const r = tocRange(text);
+  if (!r) return result(text, start, end);
+  const block = tocBlock(text);
+  const delta = block.length - (r.to - r.from);
+  const map = (p) => (p >= r.to ? p + delta : p > r.from ? r.from : p);
+  return result(text.slice(0, r.from) + block + text.slice(r.to), map(start), map(end));
+}
+
+// Insert a table of contents at the caret; if the document already has one, refresh it instead
+// of adding a second.
+export function insertToc(text, start, end) {
+  if (hasToc(text)) return updateToc(text, start, end);
   const needsBefore = start > 0 && text[start - 1] !== '\n';
-  return insertText(text, start, end, `${needsBefore ? '\n' : ''}${block}`);
+  return insertText(text, start, end, `${needsBefore ? '\n' : ''}${tocBlock(text)}`);
 }
 
 export function codeBlock(text, start, end) {
@@ -378,14 +429,148 @@ export function unlink(text, start, end) {
   return result(text.slice(0, hit.from) + hit.label + text.slice(hit.to), hit.from, hit.from + hit.label.length);
 }
 
+// Counts what a reader sees: markers such as "#", "**" or list bullets are not words or characters.
 export function counts(text) {
-  const trimmed = text.trim();
+  const vis = visibleText(text);
+  const trimmed = vis.trim();
   const words = trimmed ? trimmed.split(/\s+/).length : 0;
-  const chars = text.length;
-  const paragraphs = trimmed ? trimmed.split(/\n\s*\n/).filter((p) => p.trim()).length : 0;
+  const chars = vis.replace(/\n/g, '').length;
+  const all = text.trim();
+  const paragraphs = all ? all.split(/\n\s*\n/).filter((p) => visibleText(p).trim()).length : 0;
   const minutes = words === 0 ? 0 : Math.max(1, Math.round(words / 200));
   return { words, chars, paragraphs, minutes };
 }
+
+// ---- Links and bookmarks -------------------------------------------------------------------------
+// Only these address types may become a link. javascript:, data: and the like are refused.
+export function safeHref(url) {
+  const u = String(url ?? '').trim();
+  if (!u) return '';
+  if (/^(?:https?:\/\/|mailto:|tel:|#)/i.test(u) || /^\/(?!\/)/.test(u)) return u;
+  if (/^\/\//.test(u) || /^[a-z][a-z0-9+.-]*:/i.test(u)) return '';
+  return /^[\w-]+(\.[\w-]+)+(?:[/?#].*)?$/.test(u) ? `https://${u}` : '';
+}
+
+// What the link dialog should show: the link under the caret, or the selected text.
+export function linkInfoAt(text, start, end) {
+  const hit = linkAt(text, start === end ? start : start + 1) || linkAt(text, start);
+  if (hit) return { existing: true, label: hit.label, url: hit.url };
+  return { existing: false, label: text.slice(start, end).replace(/[\r\n]+/g, ' '), url: '' };
+}
+
+// Create a link on the selection, or edit the link under the caret. `opts.fresh` skips the
+// "edit existing link" lookup (used when the text moved while the dialog was open).
+export function setLink(text, start, end, label, url, opts = {}) {
+  const href = safeHref(url);
+  if (!href) return result(text, start, end);
+  const clean = (v) => String(v ?? '').replace(/[[\]\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const hit = opts.fresh ? null : linkAt(text, start === end ? start : start + 1) || linkAt(text, start);
+  const from = hit ? hit.from : start;
+  const to = hit ? hit.to : end;
+  const shown = clean(label) || clean(hit ? hit.label : text.slice(start, end)) || href;
+  const md = `[${shown}](${href.replace(/\s/g, '%20').replace(/\)/g, '%29')})`;
+  return result(text.slice(0, from) + md + text.slice(to), from + md.length);
+}
+
+const BOOKMARK_RE = /<a id="([\w-]{1,60})"><\/a>/g;
+
+export function bookmarksIn(text) {
+  const out = [];
+  const re = new RegExp(BOOKMARK_RE.source, 'g');
+  let m;
+  while ((m = re.exec(text))) out.push({ name: m[1], pos: m.index });
+  return out;
+}
+
+export const cleanBookmarkName = (s) => String(s ?? '').trim().replace(/\s+/g, '-').replace(/[^\w-]/g, '').slice(0, 60);
+
+// Drop an invisible anchor at the caret. Link to it with [text](#name). Names are unique.
+export function bookmark(text, start, end, name) {
+  const id = cleanBookmarkName(name);
+  if (!id || bookmarksIn(text).some((b) => b.name === id)) return result(text, start, end);
+  const ls = text.lastIndexOf('\n', start - 1) + 1;
+  const le = text.indexOf('\n', ls);
+  const prefix = /^(?:#{1,6}\s+|(?:>\s?)+|\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?)/.exec(text.slice(ls, le === -1 ? undefined : le));
+  const at = Math.max(start, ls + (prefix ? prefix[0].length : 0)); // never break a "# " or "- " prefix
+  const tag = `<a id="${id}"></a>`;
+  const next = text.slice(0, at) + tag + text.slice(at);
+  return at === start ? result(next, start + tag.length, end + tag.length) : result(next, at + tag.length);
+}
+
+// ---- Numbered lists: restart / continue numbering ----------------------------------------------
+const NUM_ITEM = /^(\s*)(\d+)\.(\s+)/;
+const LIST_ITEM = /^\s*(?:[-*+]|\d+\.)\s+/;
+const indentWidth = (s) => s.replace(/\t/g, '    ').length;
+
+// End of the run of list lines that contains the line starting at `lineStart`.
+function listBlockEnd(text, lineStart) {
+  const lines = text.slice(lineStart).split('\n');
+  if (!LIST_ITEM.test(lines[0])) return null;
+  let n = 0;
+  while (n + 1 < lines.length && LIST_ITEM.test(lines[n + 1])) n++;
+  let end = lineStart;
+  for (let i = 0; i <= n; i++) end += lines[i].length + (i < n ? 1 : 0);
+  return end;
+}
+
+// The number the nearest numbered item above `from` (same indent level) has; 0 if there is none
+// or a parent item comes first (a nested list never continues a different parent's list).
+function previousNumber(text, from, width) {
+  const above = text.slice(0, from).split('\n');
+  above.pop();
+  for (let i = above.length - 1; i >= 0; i--) {
+    const m = NUM_ITEM.exec(above[i]);
+    if (m) {
+      const w = indentWidth(m[1]);
+      if (w === width) return Number(m[2]);
+      if (w < width) return 0;
+    } else if (LIST_ITEM.test(above[i]) && indentWidth(/^\s*/.exec(above[i])[0]) < width) {
+      return 0;
+    }
+  }
+  return 0;
+}
+
+// Number every numbered item in `lines`, one counter per indent level. The first top-level
+// item gets `startAt`; nested levels start at 1.
+function renumberLines(lines, startAt) {
+  const stack = [];
+  let first = true;
+  return lines.map((line) => {
+    const m = /^(\s*)(?:(\d+)\.(\s+)|[-*+]\s+)/.exec(line);
+    if (!m) return line;
+    const w = indentWidth(m[1]);
+    while (stack.length && stack[stack.length - 1].indent > w) stack.pop();
+    if (m[2] === undefined) return line;
+    let top = stack[stack.length - 1];
+    if (!top || top.indent < w) {
+      top = { indent: w, n: first ? startAt : 1 };
+      stack.push(top);
+    } else {
+      top.n += 1;
+    }
+    first = false;
+    return `${m[1]}${top.n}.${m[3]}${line.slice(m[0].length)}`;
+  });
+}
+
+function renumber(text, start, end, mode) {
+  const sel = lineRange(text, start, end);
+  const blockEnd = listBlockEnd(text, sel.from);
+  if (blockEnd === null) return result(text, start, end);
+  const to = Math.max(blockEnd, sel.to);
+  const lines = text.slice(sel.from, to).split('\n');
+  const first = lines.map((l) => NUM_ITEM.exec(l)).find(Boolean);
+  if (!first) return result(text, start, end);
+  const startAt = mode === 'continue' ? previousNumber(text, sel.from, indentWidth(first[1])) + 1 : 1;
+  const body = renumberLines(lines, startAt).join('\n');
+  return result(text.slice(0, sel.from) + body + text.slice(to), sel.from, sel.from + body.length);
+}
+
+// From the first selected line to the end of that list: start again at 1 ...
+export const restartNumbering = (t, s, e) => renumber(t, s, e, 'restart');
+// ... or carry on from the numbered item above (same level).
+export const continueNumbering = (t, s, e) => renumber(t, s, e, 'continue');
 
 // A small 3-column table in Markdown, on its own lines. "Column 1" is selected.
 export function table(text, start, end) {
@@ -420,6 +605,9 @@ export const ACTIONS = {
   rule,
   image: insertImage,
   toc: insertToc,
+  tocUpdate: updateToc,
+  restartNumbering,
+  continueNumbering,
   codeblock: codeBlock,
   unlink,
   clear: clearFormatting,

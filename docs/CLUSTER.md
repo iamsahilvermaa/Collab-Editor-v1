@@ -1,54 +1,58 @@
-# Step 9: running more than one server
+# Running more than one server
 
-## The problem
-OT needs ONE place that decides the order of edits (the revision numbers). If Raj is on server 1
-and Priya is on server 2 and each server numbers edits on its own, their documents diverge.
-
-## The design: one owner per document
-- Redis key `collab:owner:<docId>` = id of the server that owns the document (a lease with a
-  15 s expiry, renewed every 5 s).
-- First user on a document claims the lease. That server loads the document, runs OT, saves to
-  Postgres. Nothing about Steps 5-8 changes for it.
-- A user connecting to a different server becomes a **follower**: their WebSocket stays on that
-  server, but every message goes over Redis pub/sub to the owner, and the owner's replies come
-  back the same way. On the owner they are a `RemoteWebSocketSession`, so join, OT, presence,
-  roles and rate limits run through the existing handler unchanged.
-- Fan-out cost is one Redis message per *server*, not per user.
-- No sticky sessions needed at the load balancer.
+Yjs updates can be applied in any order and any number of times, so no server has to be "the one" that
+orders them. There is no document owner and no lease. Users of one document can be on different servers,
+and a load balancer needs no sticky sessions.
 
 ```
-Raj ──ws──> Server 1 (owner, OT, DB) <── Redis pub/sub ──> Server 2 <──ws── Priya
+Raj ──ws──> Server 1 ──┐                            ┌── Server 2 <──ws── Priya
+                       ├── Postgres (the order) ────┤
+                       └── Redis pub/sub (the news) ┘
 ```
+
+## How it works
+
+- Postgres gives out the order. Each document has a counter (`document_yjs_head`); storing an update
+  bumps it inside the same transaction as the insert, so two servers storing for one document take
+  turns and the numbers are 1, 2, 3 ... with no holes.
+- After the commit, the server publishes the update on the Redis channel `collab:yjs:<documentId>`
+  and sends it to its own sockets. Every other server that has a socket on that document passes it
+  on. A server subscribes to a document only while it has a socket on it.
+- Redis pub/sub can lose a message. A client that sees number 7 after 5 waits a few seconds for 6;
+  if it never comes, the client reconnects and the server replays everything from Postgres. A
+  client also resends its whole state after a reconnect if the server had not confirmed its last
+  updates, so a server crash between "received" and "stored" loses nothing.
+- Share changes, unshare and delete arrive over REST on one server; that server applies them to its
+  own sockets and publishes a control frame so the others do the same (close 4403 / 4404, or
+  viewer-only).
+- Token expiry is swept on every server (`SessionExpiryWatcher`). Per-connection rate limit:
+  `collab.ws.yjs.*` in application.yml.
+
+
 
 ## What happens when things fail
 | Event | Result |
 | --- | --- |
-| Owner server crashes | Lease expires (<= 15 s). Followers close their users with code 1012, browsers reconnect, a new owner loads the last saved text from Postgres. Edits from the last save window (2 s, max 10 s) are lost. |
-| Owner loses its lease (long pause, Redis trouble) | It drops its in-memory copy WITHOUT saving (so it cannot overwrite the new owner) and closes everyone with 1012. |
-| Follower server crashes | Owner notices the missing heartbeat within ~15 s and removes its users (presence_leave). |
-| A Redis message is lost (pub/sub is at-most-once) | Every server-to-server stream has a sequence number. A gap closes the affected sessions with 1012 so they rejoin, instead of silently diverging. |
-| Redis is down | New connections are refused (1013). Existing users on the owner keep working locally until the lease can't be renewed. |
-| REST share/unshare/delete/restore on any server | Broadcast (or forwarded) to the owner, which applies it to live connections. |
-
-Close codes: `1012` = reconnect (owner changed / sync lost), `1013` = try again shortly.
-The browser's existing auto-reconnect handles both.
+| A server crashes | Its users reconnect (to any server) and get everything replayed from Postgres. A client resends its whole state if the server had not confirmed its last updates, so nothing is lost. |
+| A Redis message is lost (pub/sub is at-most-once) | The client sees a gap in the update numbers, waits a few seconds, reconnects and gets the replay. |
+| Redis is down | A failed publish is only logged: the update is already in Postgres and goes to sockets on the same server. Users on other servers do not see it live; their client notices the gap in the update numbers on the next update it receives, reconnects, and gets the replay. |
+| Postgres refuses an update | The socket closes with 1011; the client reconnects and resends. |
+| REST share / unshare / delete / rename on any server | That server applies it to its own sockets and publishes a control frame so the others do the same. |
 
 ## Turn it on
-Off by default. Needs Redis (`docker compose up -d` already starts one).
+Off by default (`CLUSTER_ENABLED=false`: the same code runs with a bus that does nothing). Needs Redis
+(`docker compose up -d` already starts one).
 
 ```bash
 # terminal 1
-CLUSTER_ENABLED=true NODE_ID=a SERVER_PORT=8080 mvn -pl backend spring-boot:run
+CLUSTER_ENABLED=true SERVER_PORT=8080 mvn -pl backend spring-boot:run
 # terminal 2
-CLUSTER_ENABLED=true NODE_ID=b SERVER_PORT=8081 mvn -pl backend spring-boot:run
+CLUSTER_ENABLED=true SERVER_PORT=8081 mvn -pl backend spring-boot:run
 ```
-Open `http://localhost:8080/app/index.html` as Raj and `http://localhost:8081/app/index.html` as
-Priya (same document). `NODE_ID` must differ per server (leave empty for a random one).
-
-Full stack with nginx: `docker compose -f docker-compose.prod.yml up --build`.
+Open `http://localhost:8080/app/index.html` as Raj and `http://localhost:8081/app/index.html` as Priya
+(same document). Full stack with nginx: `docker compose -f docker-compose.prod.yml up --build`.
 
 ## Known limits
-- Owner is a single point per document (fine: one document is one OT stream). Documents spread
-  across servers; a single document does not scale past one server's CPU.
-- Mouse/cursor messages also go through the owner. Simple and correct, not the cheapest.
-- Server shutdown saves and releases leases; a hard kill relies on the 15 s expiry.
+- No limit on bytes per second (only frames per second and frame size).
+- The replay of a very large document is one SELECT held under a per-document lock on the server;
+  editors compact the stored updates after 300 changes to keep that short.

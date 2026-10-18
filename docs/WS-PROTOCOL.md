@@ -1,116 +1,77 @@
-# WebSocket Protocol (Step 5: OT, Step 6: persistence, Step 7: security)
+# WebSocket protocol: the Yjs relay
 
-**URL:** `ws://localhost:8080/ws/documents/{documentId}?token=<JWT>`
+One socket per open document: `ws://localhost:8080/ws/yjs/{documentId}?token=<JWT>`.
+It carries the page itself (Yjs updates), who is here (Yjs awareness), and a few messages between the
+editor and the server. The server never reads an update: it stores the bytes, numbers them, and passes
+them on. Code: `YjsRelayCore` (all logic, no Spring), `YjsRelayHandler` (the socket layer).
+Browser side: `frontend/src/rich/yjsProvider.js` and `frames.js`.
 
-Handshake fail hone par HTTP status: `400` (documentId galat), `401` (token missing/invalid),
-`404` (document nahi mila ya access nahi).
+## Handshake
+Plain HTTP status when the upgrade is refused: `400` bad document id, `401` token missing or invalid,
+`404` document not found or no access. Origins are checked against `APP_WS_ALLOWED_ORIGINS`.
 
-Har message: `{"type": "...", "data": ...}`
+## Frames
+Every message is one binary frame: one tag byte, then the payload.
 
-## Edit kaise bhejna hai
+| Tag | Name | Direction | Payload |
+|---|---|---|---|
+| 0 | UPDATE | client -> server | `[0][yjs update]`. Stored, sent to everyone else, the sender gets an ACK. Ignored from a viewer. |
+| 0 | UPDATE | server -> client | `[0][seq: 8 bytes][yjs update]`. `seq` is the per-document number, 1, 2, 3 ... with no holes. |
+| 1 | AWARENESS | both | `[1][y-protocols awareness bytes]`. Not stored, relayed to everyone else. Max 64 KB. |
+| 2 | SYNCED | server -> client | `[2]`. Every stored update has been sent; what follows is live. |
+| 3 | SNAPSHOT | client -> server | `[3][upTo: 8 bytes][full state]`. Replaces stored updates numbered `<= upTo` (compaction). Editors only. |
+| 4 | ACK | server -> client | `[4][seq: 8 bytes]`. Your update was stored under `seq`. Acks come back in the order sent. |
+| 6 | INFO | server -> client | `[6][JSON, UTF-8]`, see below. |
+| 7 | COPY | client -> server | `[7][HTML, UTF-8]`. The page as HTML, stored in `documents.content` for search, versions, print and the document list. Editors only, max 2 MB. |
 
-Client apna edit **baseRevision** ke saath bhejta hai: "maine server ka revision N dekhne ke baad ye
-likha". Server N ke baad ke edits ke against use transform karke apply karta hai.
+Frames over 4 MB close the socket with 1009.
 
-```json
-{"type":"op","data":{"baseRevision":3,"ops":[
-  {"type":"insert","pos":5,"text":"hello"},
-  {"type":"delete","pos":0,"len":2}
-]}}
-```
+### INFO messages
+- `{"t":"hello","userId":"...","name":"...","role":"OWNER|EDITOR|VIEWER"}`: sent first, before the replay.
+- `{"t":"role","role":"..."}`: my access changed while connected (viewer-only takes effect at once).
+- `{"t":"title","title":"..."}`: the document was renamed.
 
-- `pos` 0-based, UTF-16 index (JavaScript string index ke barabar).
-- Ek message mein 1..100 ops, insert text max 10,000 chars.
-- Ops list ke andar order se apply hote hain (har op pichhle ke baad ke document par).
+A client ignores kinds it does not know, so new ones can be added.
 
-## Client -> Server
-| type   | data                              | Kaun bhej sakta hai |
-| ------ | --------------------------------- | ------------------- |
-| `op`   | `{baseRevision: int, ops: [Op]}`  | OWNER, EDITOR       |
-| `ping` | -                                 | sab                 |
-| `typing` | `{typing: bool}`                | OWNER, EDITOR (VIEWER ka chupchap drop) |
+## Joining
+1. Server sends `hello`.
+2. Server sends every stored update (`UPDATE` with seq), then `SYNCED`.
+3. Client sends its own awareness state. If it has changes the server may not have (made offline, or
+   restored from the device backup), it sends its whole state as one `UPDATE`.
 
-## Server -> Client
-| type            | data                                                                    |
-| --------------- | ----------------------------------------------------------------------- |
-| `joined`        | `{you, peers: [PeerInfo], text, revision, epoch}` (sirf apne ko). `epoch` har baar badalta hai jab server document ko DB se dobara load kare (restart, ya sab user chale gaye the) |
-| `saved`         | `{revision}` (room ke sabko: is revision tak ka text DB mein likha ja chuka hai). Client ise yaad rakhta hai, taaki server crash ke baad jo edits DB tak nahi pahunche the wo wapas bhej sake |
-| `ack`           | `{revision}` (sirf bhejne wale ko: tera edit revision N ban gaya)       |
-| `op`            | `{from: userId, revision, ops: [Op]}` (baaki sabko, **transformed** ops) |
-| `presence_join` | `PeerInfo` (baaki sabko)                                                |
-| `presence_leave`| `PeerInfo` (baaki sabko)                                                |
-| `presence_update`| `PeerInfo` (baaki sabko: kisi ka role badla, Step 7)                   |
-| `access_changed`| `{access}` (sirf us user ko jiska role badla, Step 7)                   |
-| `typing`        | `{from: userId, typing: bool}` (baaki sabko; client 3s mein refresh karta hai, receiver 5s baad khud bhool jata hai) |
-| `title_changed` | `{title}` (room ke sabko, badalne wale ko bhi; REST rename ke baad) |
-| `pong`          | -                                                                       |
-| `error`         | `{code, message}`                                                       |
+`replayed == 0` at `SYNCED` means a document nobody has edited since the Yjs move: the first editor
+builds the Yjs page from the HTML copy (see `yjsSeed.js`); a viewer builds the same page locally and
+sends nothing.
 
-`PeerInfo = {userId, displayName, access}`
+## Close codes
+| Code | Meaning | Client does |
+|---|---|---|
+| 4401 | token expired (checked on every frame and every 5 s) | reconnect with the new token, or sign in again |
+| 4403 | access removed | leave the document, do not reconnect |
+| 4404 | document deleted | leave the document, do not reconnect |
+| 4429 | over the rate limit | reconnect after a back-off, resend |
+| 1009 | frame too big | |
+| 1011 | server error (e.g. the database refused) | reconnect; unconfirmed changes are resent |
 
-Error codes: `BAD_JSON`, `BAD_MESSAGE`, `BAD_OP`, `UNKNOWN_TYPE`, `FORBIDDEN`, `RATE_LIMITED`.
+An idle socket is closed after 5 minutes without traffic; awareness renewals (every ~15 s) keep a real
+tab alive.
 
-## Persistence (Step 6)
+## Limits
+`collab.ws.yjs.messages-per-second` (100) and `burst` (200) per connection. Over the limit: an awareness
+frame is dropped (the socket closes after `max-violations` in a row); an UPDATE or SNAPSHOT closes the
+socket with 4429, because dropping it would leave the sender believing it was stored. The client resends
+its state after reconnecting, so nothing is lost.
 
-- Pehla user connect kare to document DB se load hota hai. `joined` mein `text` wahi hota hai, aur
-  `revision` hamesha **0 se shuru** hota hai (revision sirf ek session-cycle ke liye hai, DB mein
-  store nahi hota).
-- Edits ke 2 second baad (lagataar typing mein max 10 second) text DB mein save hota hai. Aakhri
-  user jaye to turant save.
-- Server ek document ki sirf pichhli ~1000 edits yaad rakhta hai. Isse bahut purani `baseRevision`
-  wala edit `BAD_OP` ("bahut purana") deta hai. Client ko dobara connect karna chahiye (normal
-  chalte client ke liye ye kabhi nahi hota, wo har ack ke saath revision aage badhata hai).
-- **Version restore** REST se hota hai (`docs/VERSIONS-API.md`). Connected sabko ek normal `op`
-  message milta hai (`from` = restore karne wala). Restore karne wale ka apna browser bhi ise
-  normal remote edit ki tarah apply kare, uske liye alag handling nahi chahiye.
-- Naya error code: `INTERNAL` (document memory mein nahi mila, dobara connect karo).
+## Reliability rules the client follows
+- It counts ACKs; unconfirmed updates after a reconnect are sent again in full (merging is idempotent).
+- It tracks `seq`; a gap that does not fill within a few seconds makes it reconnect and replay.
+- While something is unconfirmed for 1.5 s it keeps the whole page state in IndexedDB
+  (`localBackup.js`), removes it when the server confirms, and merges it back when the same person opens
+  the document again.
 
-## Security (Step 7)
-
-**Live access badalna.** Owner REST se (`/api/documents/{id}/members`) kisi ka role badle ya hataye
-to ye connected sessions par turant lagu hota hai (reconnect ki zaroorat nahi):
-
-| Owner ne kya kiya      | Us user ke SAB sessions (sab tabs) ke saath kya hota hai                           |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| Member hata diya       | Close code `4403`. Band hone se pehle room se hat jata hai, to koi edit use nahi pahunchta |
-| EDITOR se VIEWER       | Connection chalu, par ab edit par `FORBIDDEN`. Use `access_changed`, baaki ko `presence_update` |
-| VIEWER se EDITOR       | Connection chalu, ab edit chalega. Use `access_changed`, baaki ko `presence_update` |
-| Document delete        | Sab sessions close code `4404`. Document memory se bina save kiye hat jata hai     |
-
-Owner ka apna access share/unshare se kabhi nahi badalta.
-
-**Token expiry.** JWT ki expiry handshake ke waqt yaad rakhi jati hai. Expire hote hi (max ~5 second
-mein, ya agle message par jo pehle ho) session close code `4401` se band hota hai.
-
-**Rate limit.** Har connection par token bucket: lagataar `30` messages/second, achanak `60` tak.
-Zyada bheja to message chhod diya jata hai (document nahi badalta) aur streak mein **ek** `error`
-`RATE_LIMITED` milta hai. Lagataar `100` messages reject hue to close code `4429`.
-(`collab.ws.rate-limit.*` mein badal sakte ho.)
-
-**Close codes (client ke liye):**
-
-| Code   | Matlab                    | Client ko kya karna hai                                  |
-| ------ | ------------------------- | -------------------------------------------------------- |
-| `4401` | Token expire              | Naya token lo (login) aur dobara connect karo            |
-| `4403` | Access hata diya gaya     | Dobara connect mat karo. User ko batao                   |
-| `4404` | Document delete hua       | Dobara connect mat karo. Document list par bhejo         |
-| `4429` | Bahut zyada messages      | Kuch der ruko (backoff), phir connect karo               |
-
-Frontend (Step 8) cursor jaise bar-bar hone wale messages ko throttle kare (jaise 10/second), warna
-rate limit lag sakta hai.
-
-## Client ko kya karna hai (Step 8 mein frontend yahi karega)
-
-Client ek waqt mein sirf **ek** op-batch "inflight" rakhta hai (jisne ack nahi paya), baaki local
-edits `buffer` mein.
-
-1. Local edit: document par turant apply. Agar inflight khali hai to `baseRevision = lastRevision`
-   ke saath bhej do aur inflight bana do, warna buffer mein daalo.
-2. Server ka `op` aaya: use pehle `inflight` ke against transform karo, phir `buffer` ke against
-   (server ka op tie mein **jeetta** hai, `aWins = true`), phir document par apply, `lastRevision`
-   = message ka revision.
-3. `ack` aaya: `lastRevision = revision`, inflight khali. Buffer mein kuch hai to wo bhej do.
-
-Ye exact algorithm `backend/src/test/java/com/collab/ot/OtSimulation.java` mein hai, jo random
-clients + random network delay ke saath hazaaron baar chalkar sabka document match hone ki jaanch
-karta hai. Frontend mein isi ko JavaScript mein port karna hai.
+## What the server does NOT check
+Awareness is relayed as-is. A client can claim any name, role or `canEdit` in it. That only affects what
+other people see: permissions are enforced by the server from the token and the document's sharing (a
+viewer's UPDATE/COPY is dropped). The editors pick one "leader" to write the HTML copy from the awareness
+claims; because the claim can be false, every other editor also writes it at least every 30 s, so a liar
+can delay the copy but not stop it.

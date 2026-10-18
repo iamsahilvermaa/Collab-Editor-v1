@@ -1,3 +1,5 @@
+> **Note:** this post describes the first version of the project, which used hand-written Operational Transformation. The editor now uses Yjs (a CRDT); see `YJS-PLAN.md` and `docs/WS-PROTOCOL.md`. The OT code was removed.
+
 # How I implemented Operational Transformation in Java
 
 *(Draft: fill the bracketed numbers after you run the load test, and edit the voice to your own.)*

@@ -57,6 +57,7 @@ export const api = {
   me: () => request('GET', '/auth/me'),
   listDocs: async () => asList(await request('GET', '/documents')).map(normalizeDoc),
   listTrash: async () => asList(await request('GET', '/documents/trash')).map(normalizeDoc),
+  getDoc: (id) => request('GET', `/documents/${id}`), // includes the stored HTML copy (seeds documents that predate Yjs)
   createDoc: (title, description = '', content = '') => request('POST', '/documents', { title, content, description }),
   updateDoc: (id, fields) => request('PATCH', `/documents/${id}`, fields), // {title?, description?}
   duplicateDoc: (id) => request('POST', `/documents/${id}/duplicate`),

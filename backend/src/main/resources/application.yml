@@ -38,21 +38,19 @@ management:
       exposure:
         include: health,info
 
-# Step 6: document save aur version history
+# The page text itself lives in the Yjs updates (document_yjs_updates). documents.content is a copy
+# of it as HTML, written by one editor per document, for search, print and version history.
 collab:
   persistence:
-    save-debounce: 2s            # typing rukne ke itni der baad DB mein save
-    save-max-wait: 10s           # lagataar typing mein bhi itne se zyada nahi rukega
-    auto-snapshot-interval: 5m   # itne gap par (badla ho to) auto version
-    max-auto-versions: 30        # AUTO / PRE_RESTORE versions ki limit per document (MANUAL nahi hatate)
-    max-ot-history: 1000         # memory mein kitne purane edits rakhne hain
+    auto-snapshot-interval: 5m   # at most one AUTO version per document in this time (of the text before the edits)
+    max-auto-versions: 30        # limit of AUTO / PRE_RESTORE versions per document (MANUAL ones are never removed)
 
-  # Step 7: WebSocket security
+  # WebSocket limits of one connection (the Yjs relay, /ws/yjs/*)
   ws:
-    rate-limit:
-      messages-per-second: 30    # ek connection ka lagataar limit
-      burst: 60                  # achanak itne messages ek saath chalenge
-      max-violations: 100        # itne messages lagataar reject hue to connection band
+    yjs:
+      messages-per-second: 100
+      burst: 200
+      max-violations: 100        # awareness frames dropped in a row before the connection is closed
 
   auth:
     # true = naye users ko email verify karna padega (SMTP chahiye, warna link server log mein aata hai)
@@ -62,12 +60,9 @@ collab:
     allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}
     check-mx: true
 
-  # Step 9: kai servers (Redis chahiye). Band ho to server pehle jaisa akela chalta hai.
+  # Several servers (needs Redis, docs/CLUSTER.md). Off: one server, nothing is published.
   cluster:
     enabled: ${CLUSTER_ENABLED:false}
-    node-id: ${NODE_ID:}         # khali = har start par random. Do servers par ek jaisa kabhi nahi
-    lease-ttl: 15s               # owner ko itni der mein lease renew karni hai, warna doosra le lega
-    tick: 5s                     # lease renew / mare servers ki jaanch kitne gap par
 
 # Production (SPRING_PROFILES_ACTIVE=prod) mein ye env variables zaroori hain, warna app start nahi hogi:
 #   APP_JWT_SECRET            (kam se kam 32 chars, dev wala default nahi)

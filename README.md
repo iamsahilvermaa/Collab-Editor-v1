@@ -1,57 +1,54 @@
 # Collab Editor
 
-A real-time collaborative text editor built from scratch in Java: many people edit one document
-at the same time and everyone ends up with the same text. The hard part is two people typing at
-the same spot at once. This project solves it with **Operational Transformation (OT)** written
-by hand, verified by randomized simulation, and scaled across servers with Redis.
+A real-time collaborative editor: many people edit one document at the same time and everyone ends up
+with the same page, with formatting (bold, tables, images) intact. The hard part is two people typing
+at the same spot at once. This project solves it with **Yjs (a CRDT)** behind a small Java relay,
+verified by randomized tests, and scaled across servers with Postgres and Redis.
 
-**Stack:** Java 25, Spring Boot 3.5, WebSocket, PostgreSQL, Redis, React + Vite.
+**Stack:** Java 25, Spring Boot 3.5, WebSocket, PostgreSQL, Redis, React + Vite + Tiptap + Yjs.
 
 <!-- Add the demo GIF here: two windows editing live -->
 ![demo](docs/demo.gif)
 
 ## Features
 - Sign in, create/share/delete documents with roles (OWNER, EDITOR, VIEWER)
-- Live editing with OT: concurrent inserts and deletes converge
-- Presence, live text carets and mouse pointers of other people
-- Autosave (debounced) and version history: list, save, preview, restore
-- Security: token expiry closes sockets, role changes apply live, per-connection rate limit
-- Scales to multiple servers (document owner + Redis pub/sub), no sticky sessions
+- Live editing of a rich page: concurrent typing converges, per-person undo, remote cursors with names
+- Presence and "who is typing"; role changes, renames and access removal apply live
+- Offline typing merges when the connection returns; unsent changes survive a closed tab (kept on the device)
+- Version history: list, save, preview, compare, restore
+- Security: token expiry closes sockets, per-connection rate limit
+- Scales to multiple servers (Postgres orders updates, Redis passes them on), no sticky sessions
 
 ## Architecture
 ```mermaid
 flowchart LR
-  B1[Browser: Raj] -- WebSocket --> S1[Server 1<br/>owner of doc]
-  B2[Browser: Priya] -- WebSocket --> S2[Server 2<br/>follower]
-  S1 <-- pub/sub --> R[(Redis<br/>lease + messages)]
+  B1[Browser: Raj] -- WebSocket --> S1[Server 1]
+  B2[Browser: Priya] -- WebSocket --> S2[Server 2]
+  S1 <-- pub/sub --> R[(Redis<br/>passes updates on)]
   S2 <-- pub/sub --> R
-  S1 --> P[(PostgreSQL)]
+  S1 --> P[(PostgreSQL<br/>orders and stores updates)]
+  S2 --> P
 ```
-- `ot/` pure OT code (`Ot`, `OtDocument`): transform, apply, revision history
-- `ws/` WebSocket handler, rooms, presence, rate limit, cluster routing
-- `live/` documents in memory: load, debounced save, versions
-- `document/`, `auth/` REST API, JWT, sharing
-- `frontend/` React editor with a JS port of the client OT (in-flight + buffer)
+- `ws/` the Yjs relay (`YjsRelayCore`: join and replay, update, awareness, snapshot, copy, access changes, rate limit), its Postgres store and Redis bus
+- `document/`, `auth/` REST API, JWT, sharing, versions, the HTML copy of each page
+- `frontend/` React + Tiptap editor; `rich/yjsProvider.js` is the socket client
 
-## How OT works here
-The server gives every edit a revision number. A client sends `baseRevision`: "I wrote this after
-seeing revision N". The server transforms the edit against everything after N, applies it, then
-sends an ack to the writer and the transformed op to everyone else. Rules (same position insert:
-earlier arrival goes left; overlapping deletes shrink; an insert inside a delete splits it) are in
-`docs/WS-PROTOCOL.md`.
+## How it works
+The page lives in a shared Yjs document. Every keystroke becomes a small update that is applied locally
+at once, stored by the server (numbered 1, 2, 3 ... per document) and passed to everyone else. Yjs
+updates can be applied in any order and any number of times and always give the same page, so the
+server does not transform or order anything itself: it stores and relays bytes. One editor also sends
+the page as HTML (a `COPY` frame) a couple of seconds after typing stops; search, versions, print and
+the document list read that copy. Protocol: [`docs/WS-PROTOCOL.md`](docs/WS-PROTOCOL.md).
 
-**Why OT and not CRDT?** One server already orders edits, so OT is smaller on the wire and keeps
-plain text with no per-character IDs. The cost is that the server must be the single authority per
-document, which is exactly what the cluster design provides. A CRDT (Yjs, Automerge) removes that
-need and suits offline-first editing, but stores more metadata per character.
+**How it is verified:** a randomized test (several clients, random edits, random delays) checks that all
+clients converge; frame, reconnect, backup and recovery logic have their own tests (`npm test`,
+`YjsRelayCoreTest`). The Spring, Redis and Postgres parts are covered by `mvn verify`.
 
-**How it is verified:** a randomized simulation (2-5 clients, random edits, random network delay,
-5000 runs) checks every client matches the server. A deliberately broken transform is caught, so
-the test is trustworthy.
-
-## Scaling (Step 9)
-Each document has one owner server (a Redis lease). Users on other servers are routed to it over
-Redis pub/sub. Failure behaviour is in [`docs/CLUSTER.md`](docs/CLUSTER.md).
+## Scaling
+No document owner and no lease: Postgres gives out the order, Redis only passes news between servers.
+Failure behaviour is in [`docs/CLUSTER.md`](docs/CLUSTER.md). Deploying, watching and rolling back:
+[`docs/YJS-ROLLOUT.md`](docs/YJS-ROLLOUT.md).
 
 ## Run it
 ```bash
@@ -66,19 +63,22 @@ Two servers (cluster demo) and the full Docker stack: see `docs/CLUSTER.md`.
 ```bash
 k6 run -e BASE=localhost:8080 -e EMAIL=raj@test.com -e PASSWORD=raj12345 loadtest/k6-collab.js
 ```
-500 connections on one document; every 10th connection types about once every 2 s, the rest
-watch (like a real document). Run it on a different machine than the server for honest numbers.
+500 connections on one document over the Yjs socket; every 10th connection types about once a second
+and sends the page copy every 5 s, the rest watch (like a real document). It sends random bytes instead of
+real updates, so use a throwaway document (the script creates one) and never open it in a browser. Run it
+on a different machine than the server for honest numbers.
 
-| Setup | Connections | Edits/s | Ack p95 | Ack p99 | Errors |
-| --- | --- | --- | --- | --- | --- |
-| 1 server | 500 | _fill in_ | _fill in_ | _fill in_ | _fill in_ |
-| 2 servers (cluster) | 500 | _fill in_ | _fill in_ | _fill in_ | _fill in_ |
+| Setup | Connections | Updates/s | Ack p95 | Ack p99 | Sync p95 | Errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 server | 500 | _fill in_ | _fill in_ | _fill in_ | _fill in_ | _fill in_ |
+| 2 servers (cluster) | 500 | _fill in_ | _fill in_ | _fill in_ | _fill in_ | _fill in_ |
 
 Machine: _CPU / RAM / where k6 ran_
 
 ## Tradeoffs and limits
-- One document is one OT stream on one server: documents scale out, a single huge document does not.
-- If an owner crashes, edits from the last save window (2 s, up to 10 s) are lost.
+- A Yjs document keeps metadata for every edit, so a heavily edited page grows; editors compact the stored updates after 300 changes. Opening a very large document replays it in one query.
+- The server does not read updates, so it cannot validate them, and awareness (names, roles, who writes the HTML copy) is not verified; permissions come from the token and sharing only.
+- The HTML copy that search and versions read is written by an editor about 2 s after typing stops, not by the server.
 - Shared text is a flowing web document (Markdown/HTML marks, images as `<img>` tags). Not a paginated Word layout.
 
 ## Project steps

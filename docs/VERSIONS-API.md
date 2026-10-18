@@ -27,16 +27,16 @@ restore undo ho sake).
 `MANUAL` versions kabhi apne aap nahi hat'te. Document delete karne par uske saare versions bhi hat jaate hain.
 
 ## Restore kaise kaam karta hai
-- Document khula hai (koi connected hai): restore ek normal OT edit ban jata hai (sirf badla hua hissa),
-  aur sab connected users ko live `op` message milta hai. Unke cursor aur chalte hue edits nahi tootte.
-- Document khula nahi hai: seedha DB mein text badalta hai.
+- Server pehle "Before restore" (`PRE_RESTORE`) version banata hai, phir documents.content (HTML copy) ko purane version se badalta hai.
+- Jo editor restore dabata hai, wo restored text ko Yjs page mein **ek change** ki tarah likhta hai (`RichEditor.restoreHtml`),
+  isliye sab connected users ko wo live milta hai, aur Yjs ka per-user undo use wapas la sakta hai.
+- Version save/restore se pehle editor apni HTML copy server ko bhejta hai (`copyNow`), taaki version wahi text le jo us person ko dikh raha hai.
+- Server sirf documents.content (HTML copy) badalta hai; live page ko badalna editor ka kaam hai. Isliye restore hamesha editor se chalao.
 
 ## Config (`application.yml`, `collab.persistence.*`)
-`save-debounce` (2s), `save-max-wait` (10s), `auto-snapshot-interval` (5m), `max-auto-versions` (30),
-`max-ot-history` (1000).
+`auto-snapshot-interval` (5m), `max-auto-versions` (30).
 
 ## Abhi ki limitations
-- `PATCH /api/documents/{id}` se `content` badalna live editing ke saath mat milao: koi connected ho to
-  uska text agle save mein REST wale change ko overwrite kar dega. Editor ko hamesha WebSocket se edit karna hai.
-- `GET /api/documents/{id}` ka `content` live editing ke dauran DB wala hota hai, yaani ~2-10 second purana
-  ho sakta hai. Live text ke liye WebSocket `joined` use karo.
+- Agar restore API ko seedha (editor ke bina) bulaya jaye, to Yjs page nahi badalta, aur agla editor apni purani page ki copy se restore ko overwrite kar dega.
+- `PATCH /api/documents/{id}` se `content` badalna live editing ke saath mat milao: content ab Yjs page ki HTML copy hai,
+  aur jo editor copy likhta hai wo agli baar REST wale change ko overwrite kar dega. Text hamesha editor (Yjs) se badlo.

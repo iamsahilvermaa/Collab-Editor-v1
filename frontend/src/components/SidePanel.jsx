@@ -1,4 +1,4 @@
-import { Activity, History, ListFilter, PanelRightClose, UserPlus, Users } from 'lucide-react';
+import { Activity, History, ListFilter, UserPlus, Users } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import VersionsPanel from './VersionsPanel.jsx';
 
@@ -13,7 +13,7 @@ const hhmm = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit
 
 // Right-hand panel of the editor: version history, headings outline, who is here, and a short
 // activity log (joins, leaves, role and title changes).
-export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner, onShare }) {
+export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner, onShare, currentText, onRestored, onBeforeVersion }) {
   return (
     <aside className="right-panel" aria-label="Document panel">
       <div className="right-panel-top">
@@ -24,10 +24,9 @@ export default function SidePanel({ tab, setTab, docId, users, meId, events, hea
             </button>
           ))}
         </div>
-        <button type="button" className="bare-icon" onClick={onClose} aria-label="Close side panel" title="Close panel"><PanelRightClose size={15} /></button>
       </div>
       <div className="side-body">
-        {tab === 'versions' && <VersionsPanel docId={docId} canRestore={canEdit} canCreate={canEdit} toast={toast} />}
+        {tab === 'versions' && <VersionsPanel docId={docId} canRestore={canEdit} canCreate={canEdit} toast={toast} currentText={currentText} onRestored={onRestored} onBeforeVersion={onBeforeVersion} />}
         {tab === 'outline' && (
           <ul className="outline">
             {headings.length === 0 && <li className="muted small pad">Headings in this document show up here. Use Title or Heading 1–6, then click a row to jump.</li>}

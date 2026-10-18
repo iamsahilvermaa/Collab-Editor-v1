@@ -43,7 +43,7 @@ class DocumentHandshakeInterceptorTest {
     when(gateway.accessFor(user.id(), docId)).thenReturn(Optional.of(Access.EDITOR));
     Map<String, Object> attrs = new HashMap<>();
 
-    boolean ok = handshake("/ws/documents/" + docId, "token=good", attrs);
+    boolean ok = handshake("/ws/yjs/" + docId, "token=good", attrs);
 
     assertThat(ok).isTrue();
     assertThat(attrs.get(WsAttributes.USER)).isEqualTo(user);
@@ -53,7 +53,7 @@ class DocumentHandshakeInterceptorTest {
 
   @Test
   void missingTokenIs401() throws Exception {
-    boolean ok = handshake("/ws/documents/" + docId, null, new HashMap<>());
+    boolean ok = handshake("/ws/yjs/" + docId, null, new HashMap<>());
 
     assertThat(ok).isFalse();
     assertThat(servletResponse.getStatus()).isEqualTo(401);
@@ -63,7 +63,7 @@ class DocumentHandshakeInterceptorTest {
   void invalidTokenIs401() throws Exception {
     when(gateway.authenticate("bad")).thenReturn(Optional.empty());
 
-    boolean ok = handshake("/ws/documents/" + docId, "token=bad", new HashMap<>());
+    boolean ok = handshake("/ws/yjs/" + docId, "token=bad", new HashMap<>());
 
     assertThat(ok).isFalse();
     assertThat(servletResponse.getStatus()).isEqualTo(401);
@@ -74,7 +74,7 @@ class DocumentHandshakeInterceptorTest {
     when(gateway.authenticate("good")).thenReturn(Optional.of(user));
     when(gateway.accessFor(user.id(), docId)).thenReturn(Optional.empty());
 
-    boolean ok = handshake("/ws/documents/" + docId, "token=good", new HashMap<>());
+    boolean ok = handshake("/ws/yjs/" + docId, "token=good", new HashMap<>());
 
     assertThat(ok).isFalse();
     assertThat(servletResponse.getStatus()).isEqualTo(404);
@@ -82,7 +82,7 @@ class DocumentHandshakeInterceptorTest {
 
   @Test
   void badDocumentIdIs400() throws Exception {
-    boolean ok = handshake("/ws/documents/not-a-uuid", "token=good", new HashMap<>());
+    boolean ok = handshake("/ws/yjs/not-a-uuid", "token=good", new HashMap<>());
 
     assertThat(ok).isFalse();
     assertThat(servletResponse.getStatus()).isEqualTo(400);
