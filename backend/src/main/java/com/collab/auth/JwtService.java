@@ -17,9 +17,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class JwtService {
 
-  /**
-   * For local development only. In production, ProductionSafetyCheck prevents startup.
-   */
+  /** For local development only. In production, ProductionSafetyCheck prevents startup. */
   public static final String DEV_DEFAULT_SECRET =
       "dev-only-secret-change-me-in-production-0123456789";
 

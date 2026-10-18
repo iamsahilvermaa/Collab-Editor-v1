@@ -44,7 +44,8 @@ public class DocumentHandshakeInterceptor implements HandshakeInterceptor {
       return reject(response, HttpStatus.BAD_REQUEST, "Invalid document ID");
     }
 
-    // A browser WebSocket cannot send an Authorization header, so the token comes in the query string
+    // A browser WebSocket cannot send an Authorization header, so the token comes in the query
+    // string
     String token = UriComponentsBuilder.fromUri(uri).build().getQueryParams().getFirst("token");
     if (token == null || token.isBlank()) {
       return reject(response, HttpStatus.UNAUTHORIZED, "token missing");

@@ -240,7 +240,10 @@ public class AuthService {
     return new TwoFactorSetupResponse(secret, Totp.otpauthUrl(ISSUER, user.getEmail(), secret));
   }
 
-  /** If the authenticator's first code is correct, turn on 2FA and issue backup codes (shown only once). */
+  /**
+   * If the authenticator's first code is correct, turn on 2FA and issue backup codes (shown only
+   * once).
+   */
   public TwoFactorEnableResponse twoFactorEnable(AuthUser authUser, String code) {
     User user = load(authUser);
     if (user.isTotpEnabled()) {
@@ -278,8 +281,7 @@ public class AuthService {
           HttpStatus.BAD_REQUEST, "TOTP_NOT_ON", "Two-step verification is not even on");
     }
     if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-      throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Password is wrong");
+      throw new AuthFailureException(HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Password is wrong");
     }
     if (!checkSecondFactor(user, code)) {
       throw new AuthFailureException(
@@ -309,7 +311,10 @@ public class AuthService {
     throw new AuthFailureException(HttpStatus.BAD_REQUEST, problem, message);
   }
 
-  /** First search by canonical form, if not found then by lowercase for old (dot-containing) accounts. */
+  /**
+   * First search by canonical form, if not found then by lowercase for old (dot-containing)
+   * accounts.
+   */
   private User findExisting(String rawEmail) {
     return users
         .findByEmail(normalize(rawEmail))
@@ -317,9 +322,7 @@ public class AuthService {
         .orElse(null);
   }
 
-  /**
-   * Account already created; if email fails, tell the user clearly and offer a "resend" path.
-   */
+  /** Account already created; if email fails, tell the user clearly and offer a "resend" path. */
   private void sendVerificationOrFail(String email, String token) {
     try {
       mail.sendVerification(email, verifyLink(token));

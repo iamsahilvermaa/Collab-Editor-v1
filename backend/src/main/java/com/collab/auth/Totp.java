@@ -40,7 +40,10 @@ public final class Totp {
         + "&algorithm=SHA1&digits=6&period=30";
   }
 
-  /** Is the code correct? Even if the clock is slightly ahead/behind it works, so the previous and next slots are also checked. */
+  /**
+   * Is the code correct? Even if the clock is slightly ahead/behind it works, so the previous and
+   * next slots are also checked.
+   */
   public static boolean verify(String base32Secret, String code, long nowEpochSeconds) {
     if (code == null) {
       return false;

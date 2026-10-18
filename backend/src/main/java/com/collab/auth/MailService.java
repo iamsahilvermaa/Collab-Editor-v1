@@ -14,12 +14,12 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 /**
- * Sends email. If SMTP is configured (SPRING_MAIL_HOST...), a real email is sent; otherwise the link
- * is only printed to the server log (local testing only).
+ * Sends email. If SMTP is configured (SPRING_MAIL_HOST...), a real email is sent; otherwise the
+ * link is only printed to the server log (local testing only).
  *
- * <p>Step 3: earlier email failed silently. Now (1) an empty SMTP host is treated as "not set",
- * (2) on failure a {@link MailDeliveryException} is thrown and the user gets a clear message,
- * (3) at startup the SMTP login is checked and the reason is written to the log.
+ * <p>Step 3: earlier email failed silently. Now (1) an empty SMTP host is treated as "not set", (2)
+ * on failure a {@link MailDeliveryException} is thrown and the user gets a clear message, (3) at
+ * startup the SMTP login is checked and the reason is written to the log.
  */
 @Service
 public class MailService {

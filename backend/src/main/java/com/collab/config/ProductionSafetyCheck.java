@@ -13,8 +13,8 @@ import org.springframework.stereotype.Component;
 /**
  * Only in the {@code prod} profile: the app must not start with dangerous dev defaults.
  *
- * <p>How to run: {@code SPRING_PROFILES_ACTIVE=prod}, {@code APP_JWT_SECRET=<long random
- * secret>}, {@code APP_WS_ALLOWED_ORIGINS=https://your-site.com}.
+ * <p>How to run: {@code SPRING_PROFILES_ACTIVE=prod}, {@code APP_JWT_SECRET=<long random secret>},
+ * {@code APP_WS_ALLOWED_ORIGINS=https://your-site.com}.
  */
 @Component
 @Profile("prod")
@@ -64,7 +64,8 @@ public class ProductionSafetyCheck {
       if (jwtSecret.equals(JwtService.DEV_DEFAULT_SECRET)
           || lower.startsWith("dev-only")
           || lower.contains("change-me")) {
-        problems.add("app.jwt.secret is still the dev default/placeholder, provide your own secret");
+        problems.add(
+            "app.jwt.secret is still the dev default/placeholder, provide your own secret");
       }
       if (jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32) {
         problems.add("app.jwt.secret must be at least 32 characters");

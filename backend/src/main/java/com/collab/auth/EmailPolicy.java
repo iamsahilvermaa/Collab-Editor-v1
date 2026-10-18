@@ -75,9 +75,7 @@ public class EmailPolicy {
     return raw.trim().toLowerCase(Locale.ROOT);
   }
 
-  /**
-   * null = OK, otherwise error code: EMAIL_INVALID / EMAIL_DOMAIN_NOT_ALLOWED / EMAIL_NOT_REAL.
-   */
+  /** null = OK, otherwise error code: EMAIL_INVALID / EMAIL_DOMAIN_NOT_ALLOWED / EMAIL_NOT_REAL. */
   public String problem(String raw) {
     String email = lowerOnly(raw);
     int at = email.lastIndexOf('@');
@@ -113,8 +111,8 @@ public class EmailPolicy {
   }
 
   /**
-   * Does a DNS MX record exist? If DNS is down/slow, do not block; do not block signup (verification
-   * happens later).
+   * Does a DNS MX record exist? If DNS is down/slow, do not block; do not block signup
+   * (verification happens later).
    */
   static boolean hasMailServer(String domain) {
     Hashtable<String, String> env = new Hashtable<>();
