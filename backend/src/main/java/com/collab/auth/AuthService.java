@@ -34,14 +34,14 @@ public class AuthService {
 
   private static final SecureRandom RANDOM = new SecureRandom();
   private static final String ISSUER = "Collab Editor";
-  // Backup codes mein confusing letters (l, o, i, 0, 1) nahi
+  // Backup codes do not have confusing letters (l, o, i, 0, 1)
   private static final String BACKUP_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
   private static final int BACKUP_CODE_COUNT = 8;
   private static final int BACKUP_CODE_LENGTH = 10;
   private static final int MAX_CODE_FAILS = 5;
   private static final long LOCK_MILLIS = 5 * 60 * 1000L;
 
-  // Email na milne par bhi hash check hota hai (timing se email ka pata na chale)
+  // Hash check happens even if email not found (so email cannot be guessed from timing)
   private final String dummyHash;
 
   private final UserRepository users;
@@ -55,7 +55,7 @@ public class AuthService {
   private final Duration verifyTtl;
   private final Duration resendGap;
 
-  /** 2FA code galat dene ki ginti. Memory mein hai, to har server ka apna hisaab (simple rakha). */
+  /** Counts wrong 2FA codes. Kept in memory, so each server has its own tally (kept simple). */
   private final ConcurrentMap<UUID, Attempts> codeAttempts = new ConcurrentHashMap<>();
 
   private static final class Attempts {
@@ -96,12 +96,12 @@ public class AuthService {
       throw new AuthFailureException(
           HttpStatus.BAD_REQUEST,
           "DISPOSABLE_EMAIL",
-          "Temporary email allowed nahi hai, apna asli email use karo");
+          "Temporary email not allowed; use your real email");
     }
     User existing = findExisting(request.email());
     if (existing != null) {
-      // Verify na hua account email ko hamesha ke liye "gher" na le: asli malik dobara signup
-      // karke naya link pa sakta hai (naya password bhi isi se set hota hai).
+      // Do not permanently "capture" the email of an unverified account: the real owner can sign up
+      // again to get a new link (new password also set this way).
       if (requireVerifiedEmail && !existing.isEmailVerified()) {
         return restartUnverified(existing, request);
       }
@@ -117,7 +117,7 @@ public class AuthService {
     try {
       user = users.saveAndFlush(user);
     } catch (DataIntegrityViolationException e) {
-      // Do log ek saath same email se signup karein to unique index yahan pakad leta hai
+      // If two people sign up with the same email at once, the unique index catches it here
       throw new EmailAlreadyUsedException();
     }
     if (requireVerifiedEmail) {
@@ -135,12 +135,12 @@ public class AuthService {
       throw new InvalidCredentialsException();
     }
     if (requireVerifiedEmail && !user.isEmailVerified()) {
-      // Password sahi tha, to ye asli malik hai: naya link khud bhej do (1 minute mein ek hi baar)
+      // Password was correct, so this is the real owner: send a new link directly (once per minute)
       sendFreshLink(user);
       throw new AuthFailureException(
           HttpStatus.FORBIDDEN,
           "EMAIL_NOT_VERIFIED",
-          "Pehle apna email verify karo. Inbox (aur Spam) mein bheja gaya link kholo.");
+          "Verify your email first. Open the link sent to your inbox (and Spam).");
     }
     if (user.isTotpEnabled()) {
       String code = request.code();
@@ -148,11 +148,11 @@ public class AuthService {
         throw new AuthFailureException(
             HttpStatus.UNAUTHORIZED,
             "TOTP_REQUIRED",
-            "Authenticator app ka 6 digit code (ya backup code) chahiye");
+            "6-digit code from the authenticator app (or a backup code) is required");
       }
       if (!checkSecondFactor(user, code)) {
         throw new AuthFailureException(
-            HttpStatus.UNAUTHORIZED, "TOTP_INVALID", "Code galat hai ya expire ho gaya");
+            HttpStatus.UNAUTHORIZED, "TOTP_INVALID", "Code is wrong or has expired");
       }
     }
     return toResponse(user);
@@ -164,7 +164,7 @@ public class AuthService {
 
   // ---------- email verification ----------
 
-  /** Link se aaya token sahi hai to email verified, aur seedha login. */
+  /** If the token from the link is valid, email is verified and the user is logged in directly. */
   public AuthResponse verifyEmail(String token) {
     User user =
         users
@@ -172,10 +172,10 @@ public class AuthService {
             .orElseThrow(
                 () ->
                     new AuthFailureException(
-                        HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link galat ya purana hai"));
+                        HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link is invalid or old"));
     if (user.getVerifyExpiresAt() == null || user.getVerifyExpiresAt().isBefore(Instant.now())) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link expire ho gaya, naya link mangao");
+          HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link has expired, request a new link");
     }
     user.setEmailVerified(true);
     user.clearVerificationToken();
@@ -183,7 +183,7 @@ public class AuthService {
     return toResponse(user);
   }
 
-  /** Hamesha chupchap khatam (email se account ka pata na chale). 1 minute mein ek hi baar. */
+  /** Always completes silently (so email presence is not revealed). Once per minute. */
   public void resendVerification(String rawEmail) {
     User user = findExisting(rawEmail);
     if (user == null || user.isEmailVerified()) {
@@ -192,7 +192,7 @@ public class AuthService {
     sendFreshLink(user);
   }
 
-  /** Naya token bana kar mail karo. 1 minute ke andar dobara nahi. Fail hone par chup rehta hai. */
+  /** Create a new token and mail it. Not again within 1 minute. On failure, stays silent. */
   private void sendFreshLink(User user) {
     Instant sent = user.getVerifySentAt();
     if (sent != null && sent.plus(resendGap).isAfter(Instant.now())) {
@@ -203,7 +203,7 @@ public class AuthService {
     try {
       mail.sendVerification(user.getEmail(), verifyLink(token));
     } catch (MailDeliveryException e) {
-      // Yahan chupchap rehna zaroori hai (warna pata chalega ki ye email registered hai)
+      // Must stay silent here (otherwise it would reveal that this email is registered)
     }
   }
 
@@ -219,7 +219,7 @@ public class AuthService {
     User user = load(authUser);
     if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Abhi wala password galat hai");
+          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Current password is wrong");
     }
     user.setPasswordHash(passwordEncoder.encode(newPassword));
     users.save(user);
@@ -227,12 +227,12 @@ public class AuthService {
 
   // ---------- two-step verification ----------
 
-  /** Naya secret banao (abhi on nahi hota, pehle code se confirm karna padta hai). */
+  /** Create a new secret (2FA not on yet; must first confirm with a code). */
   public TwoFactorSetupResponse twoFactorSetup(AuthUser authUser) {
     User user = load(authUser);
     if (user.isTotpEnabled()) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOTP_ALREADY_ON", "Two-step verification pehle se chalu hai");
+          HttpStatus.BAD_REQUEST, "TOTP_ALREADY_ON", "Two-step verification already on");
     }
     String secret = Totp.newSecret();
     user.setTotpSecret(secret);
@@ -240,22 +240,22 @@ public class AuthService {
     return new TwoFactorSetupResponse(secret, Totp.otpauthUrl(ISSUER, user.getEmail(), secret));
   }
 
-  /** Authenticator ka pehla code sahi to 2FA on, aur backup codes (sirf ek baar dikhte hain). */
+  /** If the authenticator's first code is correct, turn on 2FA and issue backup codes (shown only once). */
   public TwoFactorEnableResponse twoFactorEnable(AuthUser authUser, String code) {
     User user = load(authUser);
     if (user.isTotpEnabled()) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOTP_ALREADY_ON", "Two-step verification pehle se chalu hai");
+          HttpStatus.BAD_REQUEST, "TOTP_ALREADY_ON", "Two-step verification already on");
     }
     if (user.getTotpSecret() == null) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOTP_NOT_STARTED", "Pehle setup shuru karo");
+          HttpStatus.BAD_REQUEST, "TOTP_NOT_STARTED", "Start setup first");
     }
     checkNotLocked(user.getId());
     if (!Totp.verify(user.getTotpSecret(), code, Instant.now().getEpochSecond())) {
       recordCodeFailure(user.getId());
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOTP_INVALID", "Code galat hai, dobara try karo");
+          HttpStatus.BAD_REQUEST, "TOTP_INVALID", "Code is wrong, try again");
     }
     codeAttempts.remove(user.getId());
     List<String> codes = new ArrayList<>();
@@ -275,15 +275,15 @@ public class AuthService {
     User user = load(authUser);
     if (!user.isTotpEnabled()) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "TOTP_NOT_ON", "Two-step verification chalu hi nahi hai");
+          HttpStatus.BAD_REQUEST, "TOTP_NOT_ON", "Two-step verification is not even on");
     }
     if (!passwordEncoder.matches(password, user.getPasswordHash())) {
       throw new AuthFailureException(
-          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Password galat hai");
+          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Password is wrong");
     }
     if (!checkSecondFactor(user, code)) {
       throw new AuthFailureException(
-          HttpStatus.UNAUTHORIZED, "TOTP_INVALID", "Code galat hai ya expire ho gaya");
+          HttpStatus.UNAUTHORIZED, "TOTP_INVALID", "Code is wrong or has expired");
     }
     user.setTotpEnabled(false);
     user.setTotpSecret(null);
@@ -293,7 +293,7 @@ public class AuthService {
 
   // ---------- helpers ----------
 
-  /** Step 1: domain allow-list, format aur (gair-Gmail ke liye) MX check. */
+  /** Step 1: domain allow-list, format, and (for non-Gmail) MX check. */
   private void checkEmailAllowed(String rawEmail) {
     String problem = emailPolicy.problem(rawEmail);
     if (problem == null) {
@@ -302,14 +302,14 @@ public class AuthService {
     String message =
         switch (problem) {
           case "EMAIL_DOMAIN_NOT_ALLOWED" ->
-              "Sirf ye email chalenge: " + emailPolicy.allowedDomainsText();
-          case "EMAIL_NOT_REAL" -> "Is email ka domain asli nahi lagta, sahi email daalo";
-          default -> "Email sahi nahi hai (Gmail mein 6 se 30 letters/numbers chahiye)";
+              "Only these emails are allowed: " + emailPolicy.allowedDomainsText();
+          case "EMAIL_NOT_REAL" -> "This email's domain does not look real, enter a valid email";
+          default -> "Email is invalid (Gmail needs 6 to 30 letters/numbers)";
         };
     throw new AuthFailureException(HttpStatus.BAD_REQUEST, problem, message);
   }
 
-  /** Pehle canonical shakal se dhundo, na mile to purane (dots wale) accounts ke liye lowercase. */
+  /** First search by canonical form, if not found then by lowercase for old (dot-containing) accounts. */
   private User findExisting(String rawEmail) {
     return users
         .findByEmail(normalize(rawEmail))
@@ -318,7 +318,7 @@ public class AuthService {
   }
 
   /**
-   * Account ban chuka hota hai; email na jaye to user ko saaf bolo aur "dobara bhejo" ka rasta do.
+   * Account already created; if email fails, tell the user clearly and offer a "resend" path.
    */
   private void sendVerificationOrFail(String email, String token) {
     try {
@@ -327,8 +327,8 @@ public class AuthService {
       throw new AuthFailureException(
           HttpStatus.SERVICE_UNAVAILABLE,
           "MAIL_SEND_FAILED",
-          "Account ban gaya par verification email nahi ja paya. Thodi der baad \"Send the link"
-              + " again\" dabao.");
+          "Account created but the verification email could not be sent. Click \"Send the link again\""
+              + " after a short while.");
     }
   }
 
@@ -360,7 +360,7 @@ public class AuthService {
     return ok;
   }
 
-  /** Backup code ek hi baar chalta hai: sahi nikla to list se hata do. */
+  /** A backup code works only once: if correct, remove it from the list. */
   private boolean consumeBackupCode(User user, String code) {
     String stored = user.getBackupCodeHashes();
     if (stored == null || stored.isBlank()) {
@@ -385,7 +385,7 @@ public class AuthService {
       throw new AuthFailureException(
           HttpStatus.TOO_MANY_REQUESTS,
           "TOO_MANY_ATTEMPTS",
-          "Bahut zyada galat code. 5 minute baad dobara try karo");
+          "Too many wrong codes. Try again after 5 minutes");
     }
   }
 
@@ -429,7 +429,7 @@ public class AuthService {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
     } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 nahi mila", e);
+      throw new IllegalStateException("SHA-256 not available", e);
     }
   }
 

@@ -8,9 +8,9 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 
 /**
- * Version history: list, padhna, khud se version banana, restore.
+ * Version history: list, read, create your own version, restore.
  *
- * <p>Padhne ke liye koi bhi member (VIEWER bhi). Banane aur restore ke liye EDITOR ya OWNER.
+ * <p>Any member (even VIEWER) can read. Creating and restoring require EDITOR or OWNER.
  */
 @Service
 public class DocumentVersionService {
@@ -62,9 +62,9 @@ public class DocumentVersionService {
   }
 
   /**
-   * Puts the stored copy back to this version's text. The text from before is kept as a
-   * PRE_RESTORE version, so a mistake can be undone. The restoring editor then writes the same text
-   * into the live page (RichEditor.restoreHtml), which is how other editors see it.
+   * Puts the stored copy back to this version's text. The text from before is kept as a PRE_RESTORE
+   * version, so a mistake can be undone. The restoring editor then writes the same text into the
+   * live page (RichEditor.restoreHtml), which is how other editors see it.
    */
   public void restore(AuthUser user, UUID documentId, UUID versionId) {
     requireEditor(user, documentId);
@@ -77,10 +77,10 @@ public class DocumentVersionService {
   private DocumentVersion findVersion(UUID documentId, UUID versionId) {
     return versions
         .findByIdAndDocumentId(versionId, documentId)
-        .orElseThrow(() -> new DocumentNotFoundException("Version nahi mili"));
+        .orElseThrow(() -> new DocumentNotFoundException("Version not found"));
   }
 
-  /** Access na ho to 404 (document ke hone ka pata hi na chale). */
+  /** Returns 404 if there is no access (so the document's existence is not revealed). */
   private Access requireAccess(AuthUser user, UUID documentId) {
     return documentService
         .findAccess(user.id(), documentId)
@@ -89,7 +89,7 @@ public class DocumentVersionService {
 
   private void requireEditor(AuthUser user, UUID documentId) {
     if (!requireAccess(user, documentId).canEdit()) {
-      throw new DocumentAccessDeniedException("Is document ko sirf padh sakte ho, edit nahi");
+      throw new DocumentAccessDeniedException("This document can only be read, not edited");
     }
   }
 }

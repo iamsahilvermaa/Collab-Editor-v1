@@ -11,7 +11,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Document ka ek purana text (snapshot). Badalta nahi, sirf banta hai ya hatta hai. */
+/** An old text (snapshot) of a document. It does not change; it is only created or removed. */
 @Entity
 @Table(name = "document_versions")
 public class DocumentVersion {

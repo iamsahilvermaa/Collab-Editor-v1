@@ -1,10 +1,10 @@
 package com.collab.document;
 
-/** Document hai hi nahi, ya is user ko dikhna hi nahi chahiye (dono case mein 404). */
+/** The document does not exist, or should not be visible to this user (both cases return 404). */
 public class DocumentNotFoundException extends RuntimeException {
 
   public DocumentNotFoundException() {
-    super("Document nahi mila");
+    super("Document not found");
   }
 
   public DocumentNotFoundException(String message) {

@@ -4,10 +4,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * WebSocket connection ke liye user ki minimal info.
+ * Minimal user info for a WebSocket connection.
  *
- * @param tokenExpiresAt JWT kab expire hota hai. Is waqt ke baad connection band kar diya jata hai.
- *     null ho to expiry check nahi hota.
+ * @param tokenExpiresAt when the JWT expires. After this, the connection is closed. If null, no
+ *     expiry check.
  */
 public record WsUser(UUID id, String displayName, Instant tokenExpiresAt) {
 

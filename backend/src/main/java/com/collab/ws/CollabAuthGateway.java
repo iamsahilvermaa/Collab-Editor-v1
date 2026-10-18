@@ -5,14 +5,14 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * WebSocket layer aur tumhare existing auth/document code ke beech ka pul (adapter). WebSocket code
- * sirf is interface ko jaanta hai, Spring Security/JPA ko nahi.
+ * Bridge (adapter) between the WebSocket layer and your existing auth/document code. The WebSocket
+ * code only knows this interface, not Spring Security/JPA.
  */
 public interface CollabAuthGateway {
 
-  /** JWT verify karo. Valid ho to user do, warna Optional.empty(). */
+  /** Verify the JWT. Return the user if valid, otherwise Optional.empty(). */
   Optional<WsUser> authenticate(String jwt);
 
-  /** Is user ka is document par role kya hai? Access na ho to Optional.empty(). */
+  /** What role does this user have on this document? Optional.empty() if there is no access. */
   Optional<Access> accessFor(UUID userId, UUID documentId);
 }

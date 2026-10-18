@@ -57,7 +57,10 @@ public class YjsRelayHandler extends BinaryWebSocketHandler {
               return t;
             });
     stats.scheduleWithFixedDelay(
-        () -> log.info("[yjs] {}", core.statsLine()), 60, 60, java.util.concurrent.TimeUnit.SECONDS);
+        () -> log.info("[yjs] {}", core.statsLine()),
+        60,
+        60,
+        java.util.concurrent.TimeUnit.SECONDS);
   }
 
   @PreDestroy
@@ -101,7 +104,8 @@ public class YjsRelayHandler extends BinaryWebSocketHandler {
             }
           }
         };
-    // join() sends the stored rows. If it closed the session itself (storage error) we do not keep it.
+    // join() sends the stored rows. If it closed the session itself (storage error) we do not keep
+    // it.
     YjsRelayCore.Session s = core.join(session.getId(), documentId, user, access, sink);
     if (s.isClosed()) {
       return;

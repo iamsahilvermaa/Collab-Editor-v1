@@ -3,11 +3,11 @@ package com.collab.ws;
 import java.util.function.LongSupplier;
 
 /**
- * Token bucket: ek connection ek second mein kitne messages bhej sakta hai. Bucket {@code burst}
- * tokens se shuru hota hai aur {@code perSecond} tokens/second se bharta hai. Har message ek token
- * leta hai; token na ho to message reject.
+ * Token bucket: how many messages a connection can send per second. The bucket starts with {@code
+ * burst} tokens and refills at {@code perSecond} tokens/second. Each message takes one token; if
+ * there is no token, the message is rejected.
  *
- * <p>Isse normal typing (chhote bursts) chalti hai, par koi 10,000 messages/second nahi bhej sakta.
+ * <p>Normal typing (small bursts) works, but no one can send 10,000 messages/second.
  */
 public final class MessageRateLimiter {
 
@@ -22,10 +22,10 @@ public final class MessageRateLimiter {
     this(perSecond, burst, System::nanoTime);
   }
 
-  /** Tests ke liye: apni clock do. */
+  /** For tests: provide your own clock. */
   MessageRateLimiter(int perSecond, int burst, LongSupplier nanoClock) {
     if (perSecond <= 0 || burst <= 0) {
-      throw new IllegalArgumentException("perSecond aur burst 0 se bade hone chahiye");
+      throw new IllegalArgumentException("perSecond and burst must be greater than 0");
     }
     this.refillPerNano = perSecond / 1_000_000_000.0;
     this.capacity = burst;
@@ -34,7 +34,7 @@ public final class MessageRateLimiter {
     this.lastNanos = nanoClock.getAsLong();
   }
 
-  /** Message allowed ho to true (aur ek token kharch). Warna false. */
+  /** Returns true if the message is allowed (and spends a token). Otherwise false. */
   public synchronized boolean tryAcquire() {
     long now = nanoClock.getAsLong();
     tokens = Math.min(capacity, tokens + (now - lastNanos) * refillPerNano);

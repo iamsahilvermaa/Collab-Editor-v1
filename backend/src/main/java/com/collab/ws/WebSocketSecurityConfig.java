@@ -10,9 +10,9 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Alag security chain sirf /ws/** ke liye. Tumhari existing SecurityConfig ko chhune ki zaroorat
- * nahi. Yahan Spring Security permitAll hai, kyunki auth hum DocumentHandshakeInterceptor mein khud
- * karte hain (token query param se).
+ * Separate security chain only for /ws/**. No need to touch your existing SecurityConfig. Spring
+ * Security permitAll is used here because auth is handled by DocumentHandshakeInterceptor (token
+ * query param).
  */
 @Configuration
 public class WebSocketSecurityConfig {

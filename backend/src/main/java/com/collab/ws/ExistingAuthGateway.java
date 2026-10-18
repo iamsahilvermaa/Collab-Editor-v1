@@ -8,7 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
-/** WebSocket layer ko tumhare Step 2 (JWT, users) aur Step 3 (document access) se jodta hai. */
+/** Connects the WebSocket layer to your Step 2 (JWT, users) and Step 3 (document access). */
 @Component
 public class ExistingAuthGateway implements CollabAuthGateway {
 
@@ -25,9 +25,9 @@ public class ExistingAuthGateway implements CollabAuthGateway {
 
   @Override
   public Optional<WsUser> authenticate(String jwt) {
-    // Token valid hona kaafi nahi: user DB mein abhi bhi hona chahiye (delete hua to reject).
-    // displayName token mein nahi hota, isliye DB se aata hai (presence mein naam dikhane ke liye).
-    // Token ki expiry bhi saath jati hai, taaki token expire hote hi connection band ho sake.
+    // A valid token is not enough: the user must still exist in the DB (rejected if deleted).
+    // displayName is not in the token, so it comes from the DB (to show the name in presence).
+    // Token expiry is also carried along, so the connection can be closed as soon as the token expires.
     return jwtService
         .parse(jwt)
         .flatMap(

@@ -1,17 +1,11 @@
 # Account security: email verification and two-step verification
 
 ## Email verification (stops fake accounts)
-- **On by default now** (`REQUIRE_EMAIL_VERIFICATION=false` se band hota hai, sirf local testing ke liye).
-- **Step 1, sirf asli email:** sign-up sirf `gmail.com` / `googlemail.com` se (`ALLOWED_EMAIL_DOMAINS`,
-  khali = koi bhi domain par MX record zaroori). Gmail ke dots aur `+tag` hata kar ek hi address maana jata
-  hai, to `a.b@gmail.com` aur `ab@gmail.com` do account nahi banate. "Address Google pe hai ya nahi" ka
-  asli saboot verification link hai: inbox se link khule bina account chalu nahi hota. Verify na hua
-  account dobara sign-up karke naya link pa sakta hai, to koi doosre ka email "gher" nahi sakta.
-- When on: sign-up creates an unverified account and emails a link. Sign-in is refused until the
-  link is opened. The link is valid 24 h; "Send the link again" is limited to once a minute.
+- **On by default now** (turned off via `REQUIRE_EMAIL_VERIFICATION=false`, for local testing only).
+- **Step 1, real email only:** sign-up only from `gmail.com` / `googlemail.com` (`ALLOWED_EMAIL_DOMAINS`, empty = any domain but an MX record is required). Removing Gmail dots and `+tag` treats them as one address, so `a.b@gmail.com` and `ab@gmail.com` do not create two accounts. The real proof that "this address is on Google" is the verification link: without opening the link from the inbox, the account is not activated. An unverified account can sign up again to get a new link, so no one else can "capture" someone's email.
+- When on: sign-up creates an unverified account and emails a link. Sign-in is refused until the link is opened. The link is valid 24 h; "Send the link again" is limited to once a minute.
 - Existing accounts are treated as verified (migration `V5`).
-- Disposable email services (mailinator, yopmail, 10minutemail...) are blocked at sign-up
-  (`collab.auth.block-disposable-emails`).
+- Disposable email services (mailinator, yopmail, 10minutemail...) are blocked at sign-up (`collab.auth.block-disposable-emails`).
 - Only a SHA-256 hash of the token is stored.
 
 ### Local testing (no email account needed)
@@ -19,7 +13,7 @@
 REQUIRE_EMAIL_VERIFICATION=true mvn -pl backend spring-boot:run
 ```
 Sign up in the app, then look in the server log for:
-`[mail] SMTP set nahi hai. you@x.com ke liye verification link: http://localhost:8080/app/index.html?verify=...`
+`[mail] SMTP not set. Verification link for you@x.com: http://localhost:8080/app/index.html?verify=...`
 Open that link in the browser.
 
 ### Real emails (Gmail example)
@@ -35,27 +29,20 @@ mvn -pl backend spring-boot:run
 Gmail limits sends per day. For a public site use Brevo or Resend SMTP with the same variables.
 
 ## Passwords (step 2)
-- Sign-up aur "change password" mein password 8 se 72 bytes ka ho, aur usme **letter + number + symbol**
-  teeno hon (`StrongPasswordValidator`). Frontend live checklist dikhata hai, server final faisla karta hai.
-- Login par ye rule nahi lagta, to purane kamzor password wale accounts andar aa sakte hain; jab wo
-  password badlenge tab naya rule lagega.
+- In sign-up and "change password", the password must be 8 to 72 bytes and contain **letter + number + symbol** all three (`StrongPasswordValidator`). The frontend shows a live checklist; the server makes the final decision.
+- This rule does not apply at login, so accounts with old weak passwords can still sign in; when they change their password, the new rule applies.
 
-## Verification email nahi aa raha? (step 3)
-Server start par log mein ek line aati hai:
-- `[mail] SMTP set nahi hai ...` : `SPRING_MAIL_HOST` khali hai. Email jayega hi nahi, link sirf log mein.
-  Prod profile mein verification on + SMTP khali ho to app start hi nahi hoti.
-- `[mail] SMTP login theek hai` : sab sahi. Phir bhi na aaye to **Spam** folder dekho.
-- `[mail] SMTP se connect/login nahi hua ...` : galat username/password. Gmail ke liye: 2-Step Verification on,
-  16 letter ka App Password **bina space ke**, host `smtp.gmail.com`, port `587`, `SPRING_MAIL_USERNAME` poora
-  Gmail address. Normal Gmail password kaam nahi karta.
-- Sign-up par "verification email nahi ja paya" dikhe to account ban chuka hai: "Send the link again" dabao.
+## Verification email not arriving? (step 3)
+One line appears in the server log at startup:
+- `[mail] SMTP not set ...` : `SPRING_MAIL_HOST` is empty. Email will not be sent; the link only appears in the log. In the prod profile, if verification is on and SMTP is empty, the app will not start.
+- `[mail] SMTP login OK` : all good. If it still doesn't arrive, check the **Spam** folder.
+- `[mail] SMTP connect/login failed ...` : wrong username/password. For Gmail: turn on 2-Step Verification, use a 16-character App Password **without spaces**, host `smtp.gmail.com`, port `587`, `SPRING_MAIL_USERNAME` is the full Gmail address. A normal Gmail password does not work.
+- If sign-up shows "verification email could not be sent", the account was created: click "Send the link again".
 
 ## Two-step verification (2FA)
-- Profile (click your name, bottom of the left menu) > Security > Set up. Scan the QR with Google
-  Authenticator / Authy, enter the 6-digit code, save the 8 backup codes (shown once).
+- Profile (click your name, bottom of the left menu) > Security > Set up. Scan the QR with Google Authenticator / Authy, enter the 6-digit code, save the 8 backup codes (shown once).
 - Sign-in then asks for the code. A backup code works once instead of an app code.
-- TOTP is RFC 6238 (SHA-1, 30 s, 6 digits, +-1 step of clock drift), implemented in `Totp.java` and
-  tested against the official RFC test vectors.
+- TOTP is RFC 6238 (SHA-1, 30 s, 6 digits, +-1 step of clock drift), implemented in `Totp.java` and tested against the official RFC test vectors.
 - 5 wrong codes lock code attempts for that account for 5 minutes (per server).
 - Turning it off needs the password and a current code.
 

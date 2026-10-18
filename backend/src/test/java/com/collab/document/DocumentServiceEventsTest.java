@@ -89,14 +89,14 @@ class DocumentServiceEventsTest {
     alreadySharedAs(MemberRole.EDITOR);
 
     try {
-      service.removeMember(other, docId, otherId); // EDITOR kisi ko hata nahi sakta
+      service.removeMember(other, docId, otherId); // EDITOR cannot remove anyone
     } catch (DocumentAccessDeniedException expected) {
-      // theek hai
+      // fine
     }
     try {
-      service.delete(other, docId); // EDITOR delete nahi kar sakta
+      service.delete(other, docId); // EDITOR cannot delete
     } catch (DocumentAccessDeniedException expected) {
-      // theek hai
+      // fine
     }
 
     verify(events, never()).publishEvent(any(Object.class));

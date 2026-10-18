@@ -18,8 +18,7 @@ import org.springframework.stereotype.Service;
 public class JwtService {
 
   /**
-   * Sirf local development ke liye. Production mein ProductionSafetyCheck isse start hone nahi
-   * deta.
+   * For local development only. In production, ProductionSafetyCheck prevents startup.
    */
   public static final String DEV_DEFAULT_SECRET =
       "dev-only-secret-change-me-in-production-0123456789";
@@ -35,7 +34,7 @@ public class JwtService {
     byte[] bytes = secret.getBytes(StandardCharsets.UTF_8);
     if (bytes.length < MIN_SECRET_BYTES) {
       throw new IllegalStateException(
-          "JWT secret kam se kam " + MIN_SECRET_BYTES + " characters ka hona chahiye");
+          "JWT secret must be at least " + MIN_SECRET_BYTES + " characters");
     }
     this.key = Keys.hmacShaKeyFor(bytes);
     this.expiry = Duration.ofMinutes(expirationMinutes);
@@ -52,7 +51,7 @@ public class JwtService {
         .compact();
   }
 
-  /** Token sahi aur expire nahi hua to user wapas deta hai, warna empty. */
+  /** Returns the user if the token is valid and not expired, otherwise empty. */
   public Optional<AuthUser> parse(String token) {
     try {
       Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();

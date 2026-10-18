@@ -16,8 +16,8 @@ import org.springframework.web.socket.server.HandshakeInterceptor;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * Connection khulne se PEHLE check: token valid hai? Is document par access hai? Fail ho to HTTP
- * error ke saath handshake hi reject ho jata hai.
+ * Check BEFORE the connection opens: is the token valid? Is there access to this document? On
+ * failure, the handshake is rejected with an HTTP error.
  */
 @Component
 public class DocumentHandshakeInterceptor implements HandshakeInterceptor {
@@ -41,24 +41,24 @@ public class DocumentHandshakeInterceptor implements HandshakeInterceptor {
 
     UUID documentId = parseDocumentId(uri.getPath());
     if (documentId == null) {
-      return reject(response, HttpStatus.BAD_REQUEST, "documentId galat hai");
+      return reject(response, HttpStatus.BAD_REQUEST, "Invalid document ID");
     }
 
-    // Browser WebSocket mein Authorization header nahi bhej sakta, isliye token query mein aata hai
+    // A browser WebSocket cannot send an Authorization header, so the token comes in the query string
     String token = UriComponentsBuilder.fromUri(uri).build().getQueryParams().getFirst("token");
     if (token == null || token.isBlank()) {
-      return reject(response, HttpStatus.UNAUTHORIZED, "token nahi mila");
+      return reject(response, HttpStatus.UNAUTHORIZED, "token missing");
     }
 
     Optional<WsUser> user = gateway.authenticate(token);
     if (user.isEmpty()) {
-      return reject(response, HttpStatus.UNAUTHORIZED, "token invalid ya expire");
+      return reject(response, HttpStatus.UNAUTHORIZED, "token invalid or expired");
     }
 
     Optional<Access> access = gateway.accessFor(user.get().id(), documentId);
     if (access.isEmpty()) {
-      // REST API ki tarah 404: document ke existence ka pata nahi chalna chahiye
-      return reject(response, HttpStatus.NOT_FOUND, "document nahi mila ya access nahi hai");
+      // Like the REST API, 404: the document's existence should not be revealed
+      return reject(response, HttpStatus.NOT_FOUND, "document not found or no access");
     }
 
     attributes.put(WsAttributes.USER, user.get());
@@ -73,7 +73,7 @@ public class DocumentHandshakeInterceptor implements HandshakeInterceptor {
       ServerHttpResponse response,
       WebSocketHandler wsHandler,
       Exception exception) {
-    // kuch nahi karna
+    // nothing to do
   }
 
   private static UUID parseDocumentId(String path) {

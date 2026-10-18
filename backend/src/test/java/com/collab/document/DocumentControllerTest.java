@@ -102,7 +102,7 @@ class DocumentControllerTest {
   @Test
   void viewerUpdatingGets403() throws Exception {
     when(documentService.update(eq(USER), eq(DOC_ID), any()))
-        .thenThrow(new DocumentAccessDeniedException("nahi"));
+        .thenThrow(new DocumentAccessDeniedException("no"));
 
     mockMvc
         .perform(
@@ -133,7 +133,7 @@ class DocumentControllerTest {
         .perform(delete("/api/documents/" + DOC_ID).header("Authorization", AUTH))
         .andExpect(status().isNoContent());
 
-    doThrow(new DocumentAccessDeniedException("nahi"))
+    doThrow(new DocumentAccessDeniedException("no"))
         .when(documentService)
         .delete(eq(USER), eq(DOC_ID));
 

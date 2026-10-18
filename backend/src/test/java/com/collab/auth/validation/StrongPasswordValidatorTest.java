@@ -15,10 +15,10 @@ class StrongPasswordValidatorTest {
 
   @Test
   void missingAnyOneKindFails() {
-    assertFalse(StrongPasswordValidator.isStrong("secret123")); // symbol nahi
-    assertFalse(StrongPasswordValidator.isStrong("Secret@abc")); // number nahi
-    assertFalse(StrongPasswordValidator.isStrong("12345678@#")); // letter nahi
-    assertFalse(StrongPasswordValidator.isStrong("abcdefgh")); // sirf letters
+    assertFalse(StrongPasswordValidator.isStrong("secret123")); // no symbol
+    assertFalse(StrongPasswordValidator.isStrong("Secret@abc")); // no number
+    assertFalse(StrongPasswordValidator.isStrong("12345678@#")); // no letter
+    assertFalse(StrongPasswordValidator.isStrong("abcdefgh")); // letters only
   }
 
   @Test

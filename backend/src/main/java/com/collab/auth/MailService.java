@@ -14,12 +14,12 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 /**
- * Email bhejta hai. SMTP set ho (SPRING_MAIL_HOST...) to asli email jata hai, warna link sirf
- * server ke log mein print hota hai (sirf local testing ke liye).
+ * Sends email. If SMTP is configured (SPRING_MAIL_HOST...), a real email is sent; otherwise the link
+ * is only printed to the server log (local testing only).
  *
- * <p>Step 3: pehle email chupchap fail ho jata tha. Ab (1) khali SMTP host ko "set nahi" maana jata
- * hai, (2) fail hone par {@link MailDeliveryException} aati hai aur user ko saaf message milta hai,
- * (3) start par SMTP login ki jaanch hoti hai aur log mein sahi wajah likhi jati hai.
+ * <p>Step 3: earlier email failed silently. Now (1) an empty SMTP host is treated as "not set",
+ * (2) on failure a {@link MailDeliveryException} is thrown and the user gets a clear message,
+ * (3) at startup the SMTP login is checked and the reason is written to the log.
  */
 @Service
 public class MailService {
@@ -39,8 +39,8 @@ public class MailService {
   }
 
   /**
-   * Compose file mein SPRING_MAIL_HOST khali string hota hai, tab bhi Spring ek sender bana deta
-   * hai jiska host khali hai. Wo "set" nahi maana jayega.
+   * Even if the compose file has SPRING_MAIL_HOST as an empty string, Spring still creates a sender
+   * whose host is empty. That is not treated as "set".
    */
   public boolean isConfigured() {
     JavaMailSender mailSender = sender.getIfAvailable();
@@ -53,24 +53,23 @@ public class MailService {
     return true;
   }
 
-  /** Start hone ke baad ek baar: SMTP chalu hai ya nahi, log mein saaf likho. */
+  /** Once after startup: whether SMTP is up, written clearly to the log. */
   @EventListener(ApplicationReadyEvent.class)
   public void checkAtStartup() {
     if (!isConfigured()) {
       log.warn(
-          "[mail] SMTP set nahi hai (SPRING_MAIL_HOST khali). Verification email NAHI jayega,"
-              + " sirf link log mein aayega. Asli email ke liye docs/ACCOUNT-SECURITY.md dekho.");
+          "[mail] SMTP not set (SPRING_MAIL_HOST empty). Verification email will NOT be sent;"
+              + " only the link appears in the log. For real email see docs/ACCOUNT-SECURITY.md.");
       return;
     }
     if (sender.getIfAvailable() instanceof JavaMailSenderImpl impl) {
       try {
         impl.testConnection();
-        log.info(
-            "[mail] SMTP login theek hai ({}:{}), from={}", impl.getHost(), impl.getPort(), from);
+        log.info("[mail] SMTP login OK ({}:{}), from={}", impl.getHost(), impl.getPort(), from);
       } catch (Exception e) {
         log.error(
-            "[mail] SMTP se connect/login nahi hua ({}:{}): {}. Gmail ho to 16 letter ka App"
-                + " Password (bina space ke) aur 2-Step Verification chahiye, port 587.",
+            "[mail] SMTP connect/login failed ({}:{}): {}. For Gmail you need a 16-character App"
+                + " Password (no spaces) and 2-Step Verification, port 587.",
             impl.getHost(),
             impl.getPort(),
             e.getMessage());
@@ -80,7 +79,7 @@ public class MailService {
 
   public void sendVerification(String to, String link) {
     if (!isConfigured()) {
-      log.info("[mail] SMTP set nahi hai. {} ke liye verification link: {}", to, link);
+      log.info("[mail] SMTP not set. Verification link for {}: {}", to, link);
       return;
     }
     JavaMailSender mailSender = sender.getObject();
@@ -89,20 +88,19 @@ public class MailService {
       MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
       helper.setFrom(from, "Collab Editor");
       helper.setTo(to);
-      helper.setSubject("Collab Editor: apna email verify karo");
+      helper.setSubject("Collab Editor: verify your email");
       helper.setText(
-          "Welcome to Collab Editor!\n\nApna account chalu karne ke liye ye link kholo (24 ghante"
-              + " valid):\n\n"
+          "Welcome to Collab Editor!\n\nOpen this link to activate your account (valid 24 hours):\n\n"
               + link
-              + "\n\nAgar ye tumne nahi kiya to is email ko ignore kar do.",
+              + "\n\nIf you did not do this, ignore this email.",
           false);
       mailSender.send(message);
-      log.info("[mail] verification email gaya: {}", to);
+      log.info("[mail] verification email sent: {}", to);
     } catch (MailException
         | jakarta.mail.MessagingException
         | java.io.UnsupportedEncodingException e) {
-      log.error("[mail] email nahi gaya ({}): {}", to, e.getMessage());
-      throw new MailDeliveryException("Verification email nahi bheja ja saka", e);
+      log.error("[mail] email not sent ({}): {}", to, e.getMessage());
+      throw new MailDeliveryException("Verification email could not be sent", e);
     }
   }
 }

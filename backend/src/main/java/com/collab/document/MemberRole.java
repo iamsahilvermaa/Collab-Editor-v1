@@ -1,6 +1,6 @@
 package com.collab.document;
 
-/** Share karte waqt diya jaane wala role (owner share nahi hota). */
+/** Role given when sharing (the owner's role is not shared). */
 public enum MemberRole {
   VIEWER,
   EDITOR

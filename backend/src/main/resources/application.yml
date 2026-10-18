@@ -5,14 +5,14 @@ spring:
   application:
     name: collab-backend
 
-  # Defaults docker-compose.yml se match karte hain, to .env ke bina bhi chalega.
-  # Production mein environment variables se override karo.
+  # Defaults match docker-compose.yml, so it works even without .env.
+  # Override with environment variables in production.
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/collab}
     username: ${DATABASE_USER:collab}
     password: ${DATABASE_PASSWORD:collab}
 
-  # Step 3: SMTP atak jaye to signup request latak na jaye
+  # Step 3: so the signup request does not hang if SMTP fails
   mail:
     properties:
       mail.smtp.connectiontimeout: 8000
@@ -21,7 +21,7 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate   # Tables Flyway banata hai, Hibernate sirf verify karta hai
+      ddl-auto: validate   # Flyway creates the tables, Hibernate only verifies
     open-in-view: false
 
   flyway:
@@ -53,10 +53,10 @@ collab:
       max-violations: 100        # awareness frames dropped in a row before the connection is closed
 
   auth:
-    # true = naye users ko email verify karna padega (SMTP chahiye, warna link server log mein aata hai)
+    # true = new users must verify their email (SMTP needed, otherwise the link goes to the server log)
     require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
     block-disposable-emails: true
-    # Step 1: sirf in domains se signup (khali chhodo = koi bhi domain, MX check ke saath)
+    # Step 1: signup only from these domains (leave empty = any domain, with MX check)
     allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}
     check-mx: true
 
@@ -64,10 +64,10 @@ collab:
   cluster:
     enabled: ${CLUSTER_ENABLED:false}
 
-# Production (SPRING_PROFILES_ACTIVE=prod) mein ye env variables zaroori hain, warna app start nahi hogi:
-#   APP_JWT_SECRET            (kam se kam 32 chars, dev wala default nahi)
-#   APP_WS_ALLOWED_ORIGINS    (tumhari site ka origin, "*" nahi)
+# In production (SPRING_PROFILES_ACTIVE=prod) these env variables are required, otherwise the app will not start:
+#   APP_JWT_SECRET            (at least 32 chars, not the dev default)
+#   APP_WS_ALLOWED_ORIGINS    (your site's origin, not "*")
 
 app:
-  # Verification email ke link mein ye address jata hai
+  # This address goes into the verification email link
   base-url: ${APP_BASE_URL:http://localhost:8080}

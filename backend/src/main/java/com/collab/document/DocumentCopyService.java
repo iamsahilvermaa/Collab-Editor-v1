@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>The live page is the Yjs document. One editor per document sends an HTML copy over the Yjs
  * socket about every two seconds while the page changes; {@link #save} stores it, so search, the
  * document list, print and version history keep working from plain HTML. It also takes an AUTO
- * version of what the page looked like <em>before</em> a burst of edits, at most once per
- * {@code collab.persistence.auto-snapshot-interval} per document (and once when a document is first
- * edited after the server started).
+ * version of what the page looked like <em>before</em> a burst of edits, at most once per {@code
+ * collab.persistence.auto-snapshot-interval} per document (and once when a document is first edited
+ * after the server started).
  */
 @Service
 public class DocumentCopyService implements DocumentCopies {
@@ -91,8 +91,12 @@ public class DocumentCopyService implements DocumentCopies {
     return due[0];
   }
 
-  /** A new version only when the text differs from the latest one; old AUTO/PRE_RESTORE ones are pruned. */
-  private void snapshotIfChanged(UUID documentId, String content, VersionKind kind, UUID createdBy) {
+  /**
+   * A new version only when the text differs from the latest one; old AUTO/PRE_RESTORE ones are
+   * pruned.
+   */
+  private void snapshotIfChanged(
+      UUID documentId, String content, VersionKind kind, UUID createdBy) {
     Optional<DocumentVersion> latest =
         versions.findFirstByDocumentIdOrderByCreatedAtDesc(documentId);
     if (latest.isPresent() && latest.get().getContent().equals(content)) {

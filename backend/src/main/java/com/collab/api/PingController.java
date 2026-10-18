@@ -5,7 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Sabse simple endpoint: check karne ke liye ki server chal raha hai. */
+/** The simplest endpoint: to check whether the server is running. */
 @RestController
 @RequestMapping("/api")
 public class PingController {

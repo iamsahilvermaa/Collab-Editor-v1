@@ -96,7 +96,11 @@ class YjsRelayCoreTest {
     Client c = new Client();
     c.session =
         core.join(
-            UUID.randomUUID().toString(), doc, new WsUser(userId, "u-" + userId, tokenExpires), access, c);
+            UUID.randomUUID().toString(),
+            doc,
+            new WsUser(userId, "u-" + userId, tokenExpires),
+            access,
+            c);
     return c;
   }
 
@@ -165,7 +169,8 @@ class YjsRelayCoreTest {
       assertEquals(List.of(1L, 2L, 3L), late.updateSeqs());
       assertEquals("one", payload(late.withTag(UPDATE).get(0)));
       assertEquals("three", payload(late.withTag(UPDATE).get(2)));
-      assertEquals(YjsRelayCore.SYNCED, late.frames.get(late.frames.size() - 1)[0], "SYNCED comes last");
+      assertEquals(
+          YjsRelayCore.SYNCED, late.frames.get(late.frames.size() - 1)[0], "SYNCED comes last");
     }
   }
 
@@ -248,7 +253,8 @@ class YjsRelayCoreTest {
       a.onFrame(alice.session, frame(UPDATE, "u" + i));
     }
     a.onFrame(alice.session, snapshot(4, "STATE4"));
-    assertEquals(List.of(4L, 5L), store.seqs(doc), "rows 1-3 replaced, row 4 is the snapshot, 5 stays");
+    assertEquals(
+        List.of(4L, 5L), store.seqs(doc), "rows 1-3 replaced, row 4 is the snapshot, 5 stays");
 
     Client late = connect(b, Access.VIEWER);
     assertEquals(List.of(4L, 5L), late.updateSeqs());
@@ -420,7 +426,8 @@ class YjsRelayCoreTest {
 
     assertEquals(List.of(1L, 3L), bob.updateSeqs(), "B missed 2 and can see it from the numbers");
     Client reconnected = connect(b, Access.VIEWER);
-    assertEquals(List.of(1L, 2L, 3L), reconnected.updateSeqs(), "reconnecting fills the gap from the store");
+    assertEquals(
+        List.of(1L, 2L, 3L), reconnected.updateSeqs(), "reconnecting fills the gap from the store");
   }
 
   @Test
@@ -466,7 +473,9 @@ class YjsRelayCoreTest {
     Client bob = connect(b, bobId, Access.EDITOR, null);
     Client carol = connect(b, Access.EDITOR);
     a.accessChanged(doc, bobId, Access.VIEWER); // REST landed on A, the socket is on B
-    assertTrue(infos(bob).get(infos(bob).size() - 1).contains("\"role\":\"VIEWER\""), infos(bob).toString());
+    assertTrue(
+        infos(bob).get(infos(bob).size() - 1).contains("\"role\":\"VIEWER\""),
+        infos(bob).toString());
     assertEquals(1, infos(carol).size(), "someone else's role change is not sent to carol");
   }
 

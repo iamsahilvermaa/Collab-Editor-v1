@@ -108,7 +108,7 @@ public class User {
     return verifySentAt;
   }
 
-  /** Naya verification token (sirf hash store hota hai). */
+  /** New verification token (only the hash is stored). */
   public void setVerification(String tokenHash, Instant expiresAt, Instant sentAt) {
     this.verifyTokenHash = tokenHash;
     this.verifyExpiresAt = expiresAt;

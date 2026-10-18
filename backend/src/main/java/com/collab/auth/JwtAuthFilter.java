@@ -11,7 +11,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** "Authorization: Bearer token" header dekhta hai aur user ko login mark karta hai. */
+/** Reads the "Authorization: Bearer token" header and marks the user as logged in. */
 public class JwtAuthFilter extends OncePerRequestFilter {
 
   private static final String BEARER = "Bearer ";

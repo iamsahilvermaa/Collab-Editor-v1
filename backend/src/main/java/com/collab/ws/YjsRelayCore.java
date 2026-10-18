@@ -17,8 +17,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The Yjs relay without any Spring or WebSocket types, so it can be tested directly.
- * {@link YjsRelayHandler} is the thin layer that connects it to real sockets.
+ * The Yjs relay without any Spring or WebSocket types, so it can be tested directly. {@link
+ * YjsRelayHandler} is the thin layer that connects it to real sockets.
  *
  * <p>Frames start with one tag byte:
  *
@@ -69,7 +69,9 @@ public final class YjsRelayCore {
   /** A cursor frame is a few hundred bytes. Anything bigger is abuse. */
   public static final int MAX_AWARENESS_BYTES = 64 * 1024;
 
-  /** Largest HTML copy of a page we store. A bigger one is ignored (the live page is not affected). */
+  /**
+   * Largest HTML copy of a page we store. A bigger one is ignored (the live page is not affected).
+   */
   public static final int MAX_COPY_BYTES = 2 * 1024 * 1024;
 
   // Close codes the browser understands (see protocol.js).
@@ -98,7 +100,13 @@ public final class YjsRelayCore {
     // Only touched by the thread that handles this socket's messages (one at a time).
     private int awarenessDropped;
 
-    Session(String id, UUID documentId, WsUser user, Access access, Sink sink, MessageRateLimiter limiter) {
+    Session(
+        String id,
+        UUID documentId,
+        WsUser user,
+        Access access,
+        Sink sink,
+        MessageRateLimiter limiter) {
       this.id = id;
       this.documentId = documentId;
       this.user = user;
@@ -120,7 +128,10 @@ public final class YjsRelayCore {
     }
   }
 
-  /** Sockets of one document on this server. Its monitor orders "send the stored rows" against live frames. */
+  /**
+   * Sockets of one document on this server. Its monitor orders "send the stored rows" against live
+   * frames.
+   */
   private static final class Room {
     final Set<Session> sessions = ConcurrentHashMap.newKeySet();
   }
@@ -132,7 +143,8 @@ public final class YjsRelayCore {
   private final Supplier<Instant> clock;
   private final ConcurrentMap<UUID, Room> rooms = new ConcurrentHashMap<>();
 
-  // Counters for the side-by-side week (docs/YJS-ROLLOUT.md): are updates stored, and why are sockets closed?
+  // Counters for the side-by-side week (docs/YJS-ROLLOUT.md): are updates stored, and why are
+  // sockets closed?
   private final LongAdder joined = new LongAdder();
   private final LongAdder updatesStored = new LongAdder();
   private final LongAdder storeErrors = new LongAdder();
@@ -161,12 +173,19 @@ public final class YjsRelayCore {
         + " copyErrors="
         + copyErrors.sum()
         + " closedByCode="
-        + new java.util.TreeMap<>(closedByCode.entrySet().stream()
-            .collect(java.util.stream.Collectors.toMap(java.util.Map.Entry::getKey, e -> e.getValue().sum())));
+        + new java.util.TreeMap<>(
+            closedByCode.entrySet().stream()
+                .collect(
+                    java.util.stream.Collectors.toMap(
+                        java.util.Map.Entry::getKey, e -> e.getValue().sum())));
   }
 
   public YjsRelayCore(
-      YjsStore store, YjsBus bus, DocumentCopies copies, YjsLimits limits, Supplier<Instant> clock) {
+      YjsStore store,
+      YjsBus bus,
+      DocumentCopies copies,
+      YjsLimits limits,
+      Supplier<Instant> clock) {
     this.store = store;
     this.bus = bus;
     this.copies = copies;
@@ -194,9 +213,15 @@ public final class YjsRelayCore {
     try {
       // A live frame must not slip in between "read the stored rows" and "now you are caught up".
       synchronized (room) {
-        s.sink.send(info("{\"t\":\"hello\",\"userId\":" + jsonString(user.id().toString())
-            + ",\"name\":" + jsonString(user.displayName())
-            + ",\"role\":" + jsonString(access.name()) + "}"));
+        s.sink.send(
+            info(
+                "{\"t\":\"hello\",\"userId\":"
+                    + jsonString(user.id().toString())
+                    + ",\"name\":"
+                    + jsonString(user.displayName())
+                    + ",\"role\":"
+                    + jsonString(access.name())
+                    + "}"));
         store.replay(documentId, (seq, data) -> s.sink.send(withSeq(UPDATE, seq, data)));
         s.sink.send(new byte[] {SYNCED});
       }
@@ -352,7 +377,10 @@ public final class YjsRelayCore {
       ByteBuffer b = ByteBuffer.wrap(frame, 2, 17);
       UUID user = new UUID(b.getLong(), b.getLong());
       int code = b.get() & 0xFF;
-      applyAccess(documentId, user, code == ACCESS_NONE || code >= Access.values().length ? null : Access.values()[code]);
+      applyAccess(
+          documentId,
+          user,
+          code == ACCESS_NONE || code >= Access.values().length ? null : Access.values()[code]);
     } else if (frame.length >= 2 && frame[1] == CTL_DELETED) {
       applyDeleted(documentId);
     } else if (frame.length >= 2 && frame[1] == CTL_TITLE) {
@@ -362,11 +390,16 @@ public final class YjsRelayCore {
 
   // ---------- changes made over REST (share, unshare, delete) ----------
 
-  /** {@code newAccess == null} means the user lost access. Applies here and on every other server. */
+  /**
+   * {@code newAccess == null} means the user lost access. Applies here and on every other server.
+   */
   public void accessChanged(UUID documentId, UUID userId, Access newAccess) {
     applyAccess(documentId, userId, newAccess);
     ByteBuffer b = ByteBuffer.allocate(2 + 16 + 1);
-    b.put(CONTROL).put(CTL_ACCESS).putLong(userId.getMostSignificantBits()).putLong(userId.getLeastSignificantBits());
+    b.put(CONTROL)
+        .put(CTL_ACCESS)
+        .putLong(userId.getMostSignificantBits())
+        .putLong(userId.getLeastSignificantBits());
     b.put((byte) (newAccess == null ? ACCESS_NONE : newAccess.ordinal()));
     bus.publish(documentId, b.array());
   }

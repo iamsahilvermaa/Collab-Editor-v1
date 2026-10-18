@@ -121,7 +121,7 @@ class DocumentVersionControllerTest {
 
   @Test
   void viewerRestoreReturns403() throws Exception {
-    doThrow(new DocumentAccessDeniedException("sirf padh sakte ho"))
+    doThrow(new DocumentAccessDeniedException("read only"))
         .when(versionService)
         .restore(USER, DOC_ID, VERSION_ID);
 
@@ -135,7 +135,7 @@ class DocumentVersionControllerTest {
   @Test
   void unknownVersionReturns404() throws Exception {
     when(versionService.get(USER, DOC_ID, VERSION_ID))
-        .thenThrow(new DocumentNotFoundException("Version nahi mili"));
+        .thenThrow(new DocumentNotFoundException("Version not found"));
 
     mockMvc
         .perform(

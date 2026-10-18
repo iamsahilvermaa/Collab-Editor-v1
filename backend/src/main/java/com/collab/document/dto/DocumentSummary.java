@@ -5,7 +5,7 @@ import com.collab.document.Document;
 import java.time.Instant;
 import java.util.UUID;
 
-/** List mein dikhane ke liye (content ke bina). */
+/** For display in the list (without content). */
 public record DocumentSummary(
     UUID id,
     String title,

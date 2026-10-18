@@ -14,7 +14,10 @@ import java.util.function.BiConsumer;
  */
 public interface YjsStore {
 
-  /** Stores one update and returns its number. Throws {@link DocumentGoneException} if the document was deleted. */
+  /**
+   * Stores one update and returns its number. Throws {@link DocumentGoneException} if the document
+   * was deleted.
+   */
   long append(UUID documentId, byte[] data);
 
   /** Every stored row of the document, in increasing number order. */

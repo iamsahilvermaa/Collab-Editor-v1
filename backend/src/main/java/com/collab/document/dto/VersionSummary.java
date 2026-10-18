@@ -6,7 +6,7 @@ import com.collab.document.VersionKind;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Version list ki ek row (content ke bina). */
+/** A row of the version list (without content). */
 public record VersionSummary(
     UUID id, VersionKind kind, String label, UUID createdBy, Instant createdAt) {
 

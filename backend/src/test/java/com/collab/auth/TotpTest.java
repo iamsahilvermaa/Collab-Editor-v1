@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
-/** RFC 6238 ke official test vectors (SHA-1, key "12345678901234567890"), last 6 digits. */
+/** RFC 6238 official test vectors (SHA-1, key "12345678901234567890"), last 6 digits. */
 class TotpTest {
 
   private static final byte[] KEY = "12345678901234567890".getBytes(StandardCharsets.US_ASCII);
@@ -41,7 +41,7 @@ class TotpTest {
     assertThat(Totp.verify(secret, null, 59L)).isFalse();
     assertThat(Totp.verify(secret, "12345", 59L)).isFalse();
     assertThat(Totp.verify(secret, "abcdef", 59L)).isFalse();
-    assertThat(Totp.verify(secret, "287 082", 59L)).isTrue(); // spaces chalte hain
+    assertThat(Totp.verify(secret, "287 082", 59L)).isTrue(); // spaces are allowed
   }
 
   @Test

@@ -32,7 +32,8 @@ public class AccessChangeListener {
     try {
       yjs.accessChanged(event.documentId(), event.userId(), event.newAccess());
     } catch (RuntimeException e) {
-      log.error("[ws] access change not applied for document {}: {}", event.documentId(), e.getMessage());
+      log.error(
+          "[ws] access change not applied for document {}: {}", event.documentId(), e.getMessage());
     }
   }
 

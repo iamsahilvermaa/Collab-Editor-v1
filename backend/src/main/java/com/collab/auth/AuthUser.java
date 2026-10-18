@@ -4,10 +4,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Logged-in user ki pehchaan, token se nikalti hai (har request par DB nahi jaana padta).
+ * Identity of the logged-in user, obtained from the token (no DB lookup needed per request).
  *
- * @param expiresAt token kab expire hota hai (WebSocket ko tab band karne ke liye). Nahi pata to
- *     null.
+ * @param expiresAt when the token expires (to close the WebSocket then). Unknown means null.
  */
 public record AuthUser(UUID id, String email, Instant expiresAt) {
 

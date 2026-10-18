@@ -163,3 +163,6 @@
 .page-setup .hint{font-size:12px;opacity:.75;margin:0}.page-setup label.check{display:flex;gap:8px;align-items:center}
 .page-setup label.inline{display:flex;gap:6px;align-items:center}.page-setup label.inline input{width:60px}
 @media (max-width:760px){.paper.rich-paper.sized{padding:20px 16px 36px}.rich-paper .ProseMirror{column-count:1}}
+.paper.rich-paper{position:relative}
+.rich-paper .mouse-layer{z-index:5}
+.rich-paper .mouse-layer .mp{transform:none;transition:left 90ms linear,top 90ms linear}

@@ -10,7 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface DocumentVersionRepository extends JpaRepository<DocumentVersion, UUID> {
 
-  /** List dikhane ke liye: content ke bina (wo bada ho sakta hai). */
+  /** For listing: without content (it can be large). */
   interface Summary {
     UUID getId();
 
@@ -29,7 +29,7 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
 
   Optional<DocumentVersion> findFirstByDocumentIdOrderByCreatedAtDesc(UUID documentId);
 
-  /** Safai ke layak versions (MANUAL ke alawa), naya pehle. */
+  /** Versions eligible for cleanup (excluding MANUAL), newest first. */
   @Query(
       "select v.id from DocumentVersion v"
           + " where v.documentId = :documentId and v.kind <> :manual"

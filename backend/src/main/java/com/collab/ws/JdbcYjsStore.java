@@ -55,7 +55,8 @@ public class JdbcYjsStore implements YjsStore {
     } catch (DataIntegrityViolationException e) {
       // The only foreign key is the document: if it is gone, the document was deleted.
       Integer found =
-          jdbc.queryForObject("SELECT count(*) FROM documents WHERE id = ?", Integer.class, documentId);
+          jdbc.queryForObject(
+              "SELECT count(*) FROM documents WHERE id = ?", Integer.class, documentId);
       if (found == null || found == 0) {
         throw new DocumentGoneException(documentId, e);
       }

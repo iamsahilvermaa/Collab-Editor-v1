@@ -24,8 +24,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>A server is subscribed to a document only while it has a socket on it, so a quiet document
  * costs nothing. Every message is {@code [node id length: 1 byte][node id][frame]}, and a server
- * ignores the messages it published itself. The listener runs on one thread, so frames of a
- * channel keep the order Redis delivers them in.
+ * ignores the messages it published itself. The listener runs on one thread, so frames of a channel
+ * keep the order Redis delivers them in.
  */
 @Component
 @ConditionalOnProperty(name = "collab.cluster.enabled", havingValue = "true")

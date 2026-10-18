@@ -10,6 +10,7 @@ import LinkModal from './LinkModal.jsx';
 import PageSetupModal from './PageSetupModal.jsx';
 import PromptModal from './PromptModal.jsx';
 import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
+import PointerLayer from '../rich/PointerLayer.jsx';
 import { collectNotes, insertOrUpdateBibliography, notesHtml } from '../rich/notes.js';
 import { paperStyle } from '../rich/pageSetup.js';
 import { usePageSetup } from '../rich/usePageSetup.js';
@@ -61,6 +62,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [view, setView] = useState(loadView); // font, size, zoom, spacing, alignment: only for this browser
   const [richFind, setRichFind] = useState(null); // find and replace card: null | { replace }
   const [richEditor, setRichEditor] = useState(null);
+  const paperRef = useRef(null); // the page: other people's mouse pointers are placed relative to it
   const [dialog, setDialog] = useState(null); // link dialog: {type, info}
   const [yjs, setYjs] = useState(null);
 
@@ -506,7 +508,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                   onClose={() => { setRichFind(null); richRef.current?.focus(); }}
                 />
               )}
-              <div className="paper text-paper rich-paper sized" style={{ ...viewStyle(view), ...paperStyle(pageSetup) }} data-watermark={pageSetup.watermark || undefined}>
+              <div ref={paperRef} className="paper text-paper rich-paper sized" style={{ ...viewStyle(view), ...paperStyle(pageSetup) }} data-watermark={pageSetup.watermark || undefined}>
                 <PageBand text={pageSetup.diffFirst ? pageSetup.headerFirst : pageSetup.header} />
                 {yjsCollab && (
                   <RichEditor
@@ -524,6 +526,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                   />
                 )}
                 <NotesPanel editor={richEditor} readOnly={readOnly} />
+                <PointerLayer provider={yjs} paperRef={paperRef} />
                 <PageBand footer text={pageSetup.diffFirst ? pageSetup.footerFirst : pageSetup.footer} />
               </div>
             </div>

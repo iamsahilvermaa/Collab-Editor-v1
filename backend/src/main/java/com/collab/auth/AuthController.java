@@ -84,7 +84,7 @@ public class AuthController {
     authService.twoFactorDisable(user, request.password(), request.code());
   }
 
-  // ---- email verification (bina login ke) ----
+  // ---- email verification (without login) ----
 
   @PostMapping("/verify-email")
   public AuthResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {

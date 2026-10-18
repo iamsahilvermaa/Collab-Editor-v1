@@ -28,7 +28,7 @@ class JwtServiceExpiryTest {
 
   @Test
   void devDefaultSecretConstantIsLongEnoughToStart() {
-    // Dev mein bina secret set kiye app chalni chahiye
+    // In dev, the app should start without a secret set
     new JwtService(JwtService.DEV_DEFAULT_SECRET, 60);
   }
 }

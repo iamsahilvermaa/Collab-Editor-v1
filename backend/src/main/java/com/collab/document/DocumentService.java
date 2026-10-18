@@ -100,7 +100,7 @@ public class DocumentService {
   public DocumentResponse update(AuthUser user, UUID documentId, UpdateDocumentRequest request) {
     Held held = requireAccess(user, documentId);
     if (!held.access().canEdit()) {
-      throw new DocumentAccessDeniedException("Is document ko sirf padh sakte ho, edit nahi");
+      throw new DocumentAccessDeniedException("This document can only be read, not edited");
     }
     Document doc = held.doc();
     if (request.version() != null && !request.version().equals(doc.getVersion())) {
@@ -131,17 +131,17 @@ public class DocumentService {
   @Transactional
   public void delete(AuthUser user, UUID documentId) {
     Held held = requireAccess(user, documentId);
-    requireOwner(held, "Document sirf owner delete kar sakta hai");
+    requireOwner(held, "Only the owner can delete this document");
     held.doc().setDeletedAt(Instant.now());
     documents.saveAndFlush(held.doc());
-    // Commit ke baad WebSocket layer connected sab sessions band karti hai
+    // After commit, the WebSocket layer closes all connected sessions
     events.publishEvent(new DocumentDeletedEvent(documentId));
   }
 
   @Transactional
   public DocumentResponse restore(AuthUser user, UUID documentId) {
     Held held = requireAccess(user, documentId, true);
-    requireOwner(held, "Document sirf owner restore kar sakta hai");
+    requireOwner(held, "Only the owner can restore this document");
     held.doc().setDeletedAt(null);
     return DocumentResponse.of(documents.saveAndFlush(held.doc()), held.access());
   }
@@ -150,7 +150,7 @@ public class DocumentService {
   @Transactional
   public void deletePermanently(AuthUser user, UUID documentId) {
     Held held = requireAccess(user, documentId, true);
-    requireOwner(held, "Document sirf owner delete kar sakta hai");
+    requireOwner(held, "Only the owner can delete this document");
     if (!held.doc().isDeleted()) {
       throw new InvalidShareException("Move the document to trash before deleting it forever");
     }
@@ -201,11 +201,11 @@ public class DocumentService {
         .toList();
   }
 
-  /** Email se user dhundhkar share karta hai. Pehle se shared ho to role badal deta hai. */
+  /** Looks up a user by email and shares. If already shared, updates the role. */
   @Transactional
   public MemberResponse addMember(AuthUser user, UUID documentId, AddMemberRequest request) {
     Held held = requireAccess(user, documentId);
-    requireOwner(held, "Document sirf owner share kar sakta hai");
+    requireOwner(held, "Only the owner can share this document");
 
     User target =
         users
@@ -213,7 +213,7 @@ public class DocumentService {
             .or(() -> users.findByEmail(request.email().trim().toLowerCase(Locale.ROOT)))
             .orElseThrow(MemberUserNotFoundException::new);
     if (target.getId().equals(held.doc().getOwnerId())) {
-      throw new InvalidShareException("Owner ko share karne ki zaroorat nahi");
+      throw new InvalidShareException("No need to share with the owner");
     }
 
     DocumentMember member =
@@ -222,7 +222,7 @@ public class DocumentService {
             .orElseGet(() -> new DocumentMember(documentId, target.getId(), request.role()));
     member.setRole(request.role());
     member = members.save(member);
-    // Naya share ho ya role badla ho, commit ke baad live connection ko batao
+    // Whether a new share or a role change, tell the live connection after commit
     events.publishEvent(
         new AccessChangedEvent(documentId, target.getId(), toAccess(member.getRole())));
     return new MemberResponse(
@@ -232,19 +232,19 @@ public class DocumentService {
   @Transactional
   public void removeMember(AuthUser user, UUID documentId, UUID memberUserId) {
     Held held = requireAccess(user, documentId);
-    requireOwner(held, "Access sirf owner hata sakta hai");
+    requireOwner(held, "Only the owner can remove access");
     DocumentMember member =
         members
             .findByDocumentIdAndUserId(documentId, memberUserId)
             .orElseThrow(DocumentNotFoundException::new);
     members.delete(member);
-    // Commit ke baad us user ke live connections band honge
+    // After commit, that user's live connections will be closed
     events.publishEvent(new AccessChangedEvent(documentId, memberUserId, null));
   }
 
   /**
-   * Exception ke bina access batata hai (WebSocket handshake jaisi jagahon ke liye). Document ya
-   * access na ho to empty.
+   * Returns access without throwing (for WebSocket handshake etc.). Empty if the document or access
+   * does not exist.
    */
   @Transactional(readOnly = true)
   public Optional<Access> findAccess(UUID userId, UUID documentId) {
@@ -258,7 +258,7 @@ public class DocumentService {
 
   private record Held(Document doc, Access access) {}
 
-  /** Access na ho to 404 dete hain, taaki document ke hone ka pata hi na chale. */
+  /** Returns 404 if there is no access, so it is not even revealed that the document exists. */
   private Held requireAccess(AuthUser user, UUID documentId) {
     return requireAccess(user, documentId, false);
   }

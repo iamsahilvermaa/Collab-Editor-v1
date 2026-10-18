@@ -12,21 +12,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Step 1: sirf asli email se account bane.
+ * Step 1: accounts only from real email addresses.
  *
- * <p>Teen layer:
+ * <p>Three layers:
  *
  * <ol>
- *   <li>Domain allow-list (default sirf Gmail). Khali list = koi bhi domain, par uska MX record
- *       hona chahiye.
- *   <li>Gmail ko ek hi shakal mein badalna (dots aur +tag hata do), taaki a.b@gmail.com aur
- *       ab@gmail.com do alag account na ban sakein.
- *   <li>Asli saboot: verification link. Jab tak user apne inbox se link na khole, account chalu
- *       nahi hota (AuthService mein).
+ *   <li>Domain allow-list (default only Gmail). Empty list = any domain, but its MX record should
+ *       exist.
+ *   <li>Normalize Gmail to one form (remove dots and +tag), so a.b@gmail.com and ab@gmail.com do
+ *       not create two separate accounts.
+ *   <li>Real proof: verification link. Until the user opens the link from their inbox, the account
+ *       is not activated (in AuthService).
  * </ol>
  *
- * <p>Note: "ye Gmail address Google pe hai ya nahi" bahar se pakka pata nahi chalta (Google SMTP
- * probing allow nahi karta). Isliye aakhri faisla verification link karta hai.
+ * <p>Note: it cannot be known for sure from outside whether "this Gmail address is on Google"
+ * (Google SMTP probing is not allowed). So the final decision is made by the verification link.
  */
 @Component
 public class EmailPolicy {
@@ -50,7 +50,7 @@ public class EmailPolicy {
     this.checkMx = checkMx;
   }
 
-  /** Trim + lowercase + Gmail ke dots/+tag hatao. Bina '@' wala jaisa tha waisa. */
+  /** Trim + lowercase + remove Gmail dots/+tag. Without '@' return as-is. */
   public static String canonical(String raw) {
     String email = raw.trim().toLowerCase(Locale.ROOT);
     int at = email.lastIndexOf('@');
@@ -70,13 +70,13 @@ public class EmailPolicy {
     return local + "@" + domain;
   }
 
-  /** Sirf trim + lowercase (purane accounts ke liye jo dots ke saath save hue the). */
+  /** Just trim + lowercase (for old accounts saved with dots). */
   public static String lowerOnly(String raw) {
     return raw.trim().toLowerCase(Locale.ROOT);
   }
 
   /**
-   * null = theek hai, warna error code: EMAIL_INVALID / EMAIL_DOMAIN_NOT_ALLOWED / EMAIL_NOT_REAL.
+   * null = OK, otherwise error code: EMAIL_INVALID / EMAIL_DOMAIN_NOT_ALLOWED / EMAIL_NOT_REAL.
    */
   public String problem(String raw) {
     String email = lowerOnly(raw);
@@ -93,7 +93,7 @@ public class EmailPolicy {
       return "EMAIL_INVALID";
     }
     if (GMAIL.contains(domain)) {
-      // Gmail ke rules: 6 se 30 chars (dots/+tag ke bina), sirf letters, digits, dots
+      // Gmail rules: 6 to 30 chars (excluding dots/+tag), only letters, digits, dots
       String core = canonical(email).split("@")[0];
       if (core.length() < 6 || core.length() > 30 || !core.matches("[a-z0-9]+")) {
         return "EMAIL_INVALID";
@@ -113,7 +113,8 @@ public class EmailPolicy {
   }
 
   /**
-   * DNS MX record hai? DNS band/slow ho to ruk nahi, signup rokna nahi (verification baad mein).
+   * Does a DNS MX record exist? If DNS is down/slow, do not block; do not block signup (verification
+   * happens later).
    */
   static boolean hasMailServer(String domain) {
     Hashtable<String, String> env = new Hashtable<>();
@@ -129,9 +130,9 @@ public class EmailPolicy {
         ctx.close();
       }
     } catch (javax.naming.NameNotFoundException e) {
-      return false; // domain hai hi nahi
+      return false; // domain does not exist at all
     } catch (NamingException e) {
-      return true; // DNS dikkat: galat reject mat karo
+      return true; // DNS problem: do not reject wrongly
     }
   }
 }

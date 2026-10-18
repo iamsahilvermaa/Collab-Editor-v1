@@ -1,42 +1,25 @@
-# Version history API (Step 6)
+All endpoints require `Authorization: Bearer <JWT>`. If there is no access to the document, `404` (the document's existence is not even revealed).
 
-Sab endpoints ke liye `Authorization: Bearer <JWT>` chahiye. Document par access nahi to `404`
-(document ke hone ka pata hi nahi chalta).
+| Method | Path | Who | What it does |
+| GET    | `/`                       | any member (VIEWER too) | List of versions, newest first, **without content** |
+| GET    | `/{versionId}`            | any member | One version with full text |
+| POST   | `/{versionId}/restore`    | OWNER, EDITOR | Take the document to that version. `204 No Content` |
 
-Base: `/api/documents/{documentId}/versions`
+`kind`: `AUTO` (created automatically), `MANUAL` (user requested), `PRE_RESTORE` (text just before a restore, so the restore can be undone).
 
-| Method | Path | Kaun | Kya karta hai |
-| ------ | ---- | ---- | ------------- |
-| GET    | `/`                       | koi bhi member (VIEWER bhi) | Versions ki list, naya pehle, **content ke bina** |
-| GET    | `/{versionId}`            | koi bhi member | Ek version poore text ke saath |
-| POST   | `/`                       | OWNER, EDITOR | Abhi ke text ka naam wala (MANUAL) version. Body optional: `{"label":"Client ko bheja"}` |
-| POST   | `/{versionId}/restore`    | OWNER, EDITOR | Document ko us version par le jao. `204 No Content` |
+## When versions are created
+- Every 5 minutes, if the open document's text differs from the previous version (`AUTO`).
+- Before a restore (`PRE_RESTORE`).
+- If the text is the same as the previous version, no new version is created.
 
-`kind`: `AUTO` (khud bana), `MANUAL` (user ne banaya), `PRE_RESTORE` (restore se theek pehle ka text, taaki
-restore undo ho sake).
+## Cleanup (so the database does not grow large)
+Only the most recent **30** `AUTO` and `PRE_RESTORE` versions per document are kept (`collab.persistence.max-auto-versions`).
+`MANUAL` versions are never removed automatically. When a document is deleted, all its versions are also removed.
 
-## Versions kab ban-te hain
-- Har 5 minute mein, agar khule document ka text pichhle version se alag ho (`AUTO`).
-- Aakhri user document se jaye to (`AUTO`).
-- Restore se pehle (`PRE_RESTORE`).
-- User maange to (`MANUAL`).
-- Pichhle version jaisa hi text ho to naya version nahi banta.
-
-## Safai (database bada na ho)
-`AUTO` aur `PRE_RESTORE` ke sirf pichhle **30** versions rakhe jaate hain (`collab.persistence.max-auto-versions`).
-`MANUAL` versions kabhi apne aap nahi hat'te. Document delete karne par uske saare versions bhi hat jaate hain.
-
-## Restore kaise kaam karta hai
-- Server pehle "Before restore" (`PRE_RESTORE`) version banata hai, phir documents.content (HTML copy) ko purane version se badalta hai.
-- Jo editor restore dabata hai, wo restored text ko Yjs page mein **ek change** ki tarah likhta hai (`RichEditor.restoreHtml`),
-  isliye sab connected users ko wo live milta hai, aur Yjs ka per-user undo use wapas la sakta hai.
-- Version save/restore se pehle editor apni HTML copy server ko bhejta hai (`copyNow`), taaki version wahi text le jo us person ko dikh raha hai.
-- Server sirf documents.content (HTML copy) badalta hai; live page ko badalna editor ka kaam hai. Isliye restore hamesha editor se chalao.
-
-## Config (`application.yml`, `collab.persistence.*`)
-`auto-snapshot-interval` (5m), `max-auto-versions` (30).
-
-## Abhi ki limitations
-- Agar restore API ko seedha (editor ke bina) bulaya jaye, to Yjs page nahi badalta, aur agla editor apni purani page ki copy se restore ko overwrite kar dega.
-- `PATCH /api/documents/{id}` se `content` badalna live editing ke saath mat milao: content ab Yjs page ki HTML copy hai,
-  aur jo editor copy likhta hai wo agli baar REST wale change ko overwrite kar dega. Text hamesha editor (Yjs) se badlo.
+## How restore works
+- The server first creates a "Before restore" (`PRE_RESTORE`) version, then replaces `documents.content` (the HTML copy) with the old version's text.
+- When the editor presses restore, it writes the restored text into the Yjs page as **one change** (`RichEditor.restoreHtml`), so all connected users see it live, and can use Yjs per-user undo to bring it back.
+- Before saving/restoring a version, the editor sends its HTML copy to the server (`copyNow`), so the version takes the text that the person is seeing.
+- The server only changes `documents.content` (the HTML copy); changing the live page is the editor's job. So always run restore from the editor.
+- If the restore API is called directly (without the editor), the Yjs page is not changed, and the next editor will overwrite the restore with its old page copy.
+- Do not confuse changing `content` via `PATCH /api/documents/{id}` with live editing: `content` is now the Yjs page's HTML copy, and the copy the editor writes will overwrite the REST change next time. Always change text from the editor (Yjs).

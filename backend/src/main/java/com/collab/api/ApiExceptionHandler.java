@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
-/** Saare errors ek hi shape mein: {"error": "...", "details": {...}} */
+/** All errors in the same shape: {"error": "...", "details": {...}} */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -29,12 +29,12 @@ public class ApiExceptionHandler {
     ex.getBindingResult()
         .getFieldErrors()
         .forEach(f -> fields.putIfAbsent(f.getField(), f.getDefaultMessage()));
-    return body(HttpStatus.BAD_REQUEST, "Input galat hai", fields);
+    return body(HttpStatus.BAD_REQUEST, "Invalid input", fields);
   }
 
   @ExceptionHandler(HttpMessageNotReadableException.class)
   public ResponseEntity<Map<String, Object>> handleUnreadable() {
-    return body(HttpStatus.BAD_REQUEST, "Request body sahi JSON nahi hai", Map.of());
+    return body(HttpStatus.BAD_REQUEST, "Request body is not valid JSON", Map.of());
   }
 
   @ExceptionHandler(EmailAlreadyUsedException.class)
@@ -50,7 +50,7 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(AuthFailureException.class)
   public ResponseEntity<Map<String, Object>> handleAuthFailure(AuthFailureException ex) {
-    // details.code: frontend isi se decide karta hai (TOTP_REQUIRED, EMAIL_NOT_VERIFIED...)
+    // details.code: the frontend decides from this (TOTP_REQUIRED, EMAIL_NOT_VERIFIED...)
     return body(ex.status(), ex.getMessage(), Map.of("code", ex.code()));
   }
 
@@ -77,7 +77,7 @@ public class ApiExceptionHandler {
   @ExceptionHandler(MethodArgumentTypeMismatchException.class)
   public ResponseEntity<Map<String, Object>> handleBadPathValue(
       MethodArgumentTypeMismatchException ex) {
-    return body(HttpStatus.BAD_REQUEST, "URL ki value galat hai: " + ex.getName(), Map.of());
+    return body(HttpStatus.BAD_REQUEST, "Invalid URL value: " + ex.getName(), Map.of());
   }
 
   private static ResponseEntity<Map<String, Object>> body(

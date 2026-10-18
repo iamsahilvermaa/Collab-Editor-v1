@@ -14,7 +14,7 @@ class ProductionSafetyCheckTest {
   @Test
   void goodSettingsStartFine() {
     assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS)).isEmpty();
-    new ProductionSafetyCheck(GOOD_SECRET, GOOD_ORIGINS); // exception nahi aani chahiye
+    new ProductionSafetyCheck(GOOD_SECRET, GOOD_ORIGINS); // no exception should occur
   }
 
   @Test

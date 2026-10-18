@@ -4,9 +4,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * Jo field bheja jayega wahi badlega (null = mat badlo). {@code version} bhejo to tabhi save hoga
- * jab wo server ke version se match kare, warna 409 (kisi aur ne beech mein edit kar diya). {@code
- * description} empty string bhejne se clear ho jata hai.
+ * Only the fields sent are changed (null = do not change). Sending {@code version} saves only if it
+ * matches the server's version, otherwise 409 (someone else edited in between). Sending an empty
+ * {@code description} clears it.
  */
 public record UpdateDocumentRequest(
     @Size(max = 200) @Pattern(regexp = ".*\\S.*", message = "must not be blank") String title,

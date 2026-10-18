@@ -39,7 +39,7 @@ class MessageRateLimiterTest {
   void bucketNeverFillsBeyondBurst() {
     var limiter = new MessageRateLimiter(10, 5, now::get);
 
-    now.addAndGet(100 * SECOND); // bahut der ruke, phir bhi sirf burst jitne
+    now.addAndGet(100 * SECOND); // waited a long time, still only burst worth
 
     int allowed = 0;
     for (int i = 0; i < 50; i++) {
@@ -56,12 +56,12 @@ class MessageRateLimiterTest {
 
     int allowed = 0;
     for (int i = 0; i < 10_000; i++) {
-      now.addAndGet(SECOND / 10_000); // 10,000 messages ek second mein
+      now.addAndGet(SECOND / 10_000); // 10,000 messages in one second
       if (limiter.tryAcquire()) {
         allowed++;
       }
     }
-    // burst (60) + ek second ka refill (30), isse zyada nahi
+    // burst (60) + one second refill (30), not more than that
     assertThat(allowed).isBetween(60, 91);
   }
 

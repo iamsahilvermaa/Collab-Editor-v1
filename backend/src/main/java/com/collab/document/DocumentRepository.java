@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
-  /** User ke apne documents + jo documents usse share hue hain, naya pehle. */
+  /** The user's own documents plus documents shared with them, newest first. */
   @Query(
       """
       select d from Document d
@@ -46,9 +46,8 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
   int unstar(@Param("userId") UUID userId, @Param("id") UUID id);
 
   /**
-   * Live editing ka text save karta hai. Native query isliye: Hibernate ke @Version check se nahi
-   * ladna, aur version +1 karte hain taaki REST se purani version par edit karne wale ko conflict
-   * mile.
+   * Saves the live-editing text. Native query is used to avoid fighting Hibernate's @Version check
+   * and to increment the version so that editing an old version via REST gets a conflict.
    */
   @Modifying
   @Query(

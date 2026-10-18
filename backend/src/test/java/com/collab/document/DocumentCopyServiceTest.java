@@ -79,7 +79,9 @@ class DocumentCopyServiceTest {
   void anAutoVersionIsSkippedWhenTheLatestVersionAlreadyHasThatText() {
     stored("<p>before</p>");
     when(versions.findFirstByDocumentIdOrderByCreatedAtDesc(docId))
-        .thenReturn(Optional.of(new DocumentVersion(docId, "<p>before</p>", VersionKind.MANUAL, "x", userId)));
+        .thenReturn(
+            Optional.of(
+                new DocumentVersion(docId, "<p>before</p>", VersionKind.MANUAL, "x", userId)));
 
     service.save(docId, userId, "<p>after</p>");
 
@@ -111,9 +113,11 @@ class DocumentCopyServiceTest {
 
   @Test
   void oldAutoVersionsBeyondTheLimitArePruned() {
-    DocumentCopyService small = new DocumentCopyService(documents, versions, 2, Duration.ofMinutes(5));
+    DocumentCopyService small =
+        new DocumentCopyService(documents, versions, 2, Duration.ofMinutes(5));
     stored("<p>before</p>");
-    List<UUID> ids = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+    List<UUID> ids =
+        List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     when(versions.findPrunableIds(docId, VersionKind.MANUAL)).thenReturn(ids);
 
     small.save(docId, userId, "<p>after</p>");

@@ -4,8 +4,8 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Temporary / disposable email services ki list. Fake accounts roakne ke liye signup yahan se
- * guzarta hai. List chhoti hai (sabse common), email verification asli rok-tham hai.
+ * List of temporary / disposable email services. Signup goes through this to block fake accounts.
+ * The list is small (most common ones); email verification is the real block.
  */
 public final class DisposableEmails {
 
@@ -61,7 +61,7 @@ public final class DisposableEmails {
       return false;
     }
     String domain = email.substring(at + 1).trim().toLowerCase(Locale.ROOT);
-    // sub.mailinator.com jaise subdomain bhi pakdo
+    // also catch subdomains like sub.mailinator.com
     while (true) {
       if (DOMAINS.contains(domain)) {
         return true;

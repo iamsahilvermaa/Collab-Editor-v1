@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <title>WS Test (dev only)</title>
@@ -14,7 +14,7 @@
   </style>
 </head>
 <body>
-  <h2>WebSocket test page <small>(sirf development ke liye)</small></h2>
+  <h2>WebSocket test page <small>(development only)</small></h2>
   <label>JWT token</label>
   <input id="token" placeholder="eyJ..." />
   <label>Document ID</label>
@@ -48,15 +48,15 @@
       ws.onopen = () => { setStatus("connected"); log("CONNECTED"); };
       ws.onmessage = (e) => log("<< " + e.data);
       ws.onclose = (e) => { setStatus("disconnected"); log("CLOSED code=" + e.code); };
-      ws.onerror = () => log("ERROR (token/doc galat ho sakta hai, server log dekho)");
+      ws.onerror = () => log("ERROR (token/doc may be wrong, check server log)");
     };
     $("disconnect").onclick = () => ws && ws.close();
     $("send").onclick = () => {
-      if (!ws || ws.readyState !== 1) return log("pehle connect karo");
+      if (!ws || ws.readyState !== 1) return log("connect first");
       ws.send($("msg").value); log(">> " + $("msg").value);
     };
     $("ping").onclick = () => {
-      if (!ws || ws.readyState !== 1) return log("pehle connect karo");
+      if (!ws || ws.readyState !== 1) return log("connect first");
       ws.send('{"type":"ping"}'); log('>> {"type":"ping"}');
     };
     $("clear").onclick = () => ($("log").textContent = "");

@@ -1,6 +1,6 @@
 package com.collab.document;
 
-/** Document dikhta hai par ye kaam karne ka haq nahi (jaise viewer edit kare). */
+/** The document is visible but the user has no right to perform this action (e.g. a viewer editing). */
 public class DocumentAccessDeniedException extends RuntimeException {
 
   public DocumentAccessDeniedException(String message) {

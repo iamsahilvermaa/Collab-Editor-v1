@@ -1,8 +1,8 @@
 package com.collab.document;
 
 /**
- * Version kaise bana: khud (AUTO), user ne maanga (MANUAL), ya restore se theek pehle
- * (PRE_RESTORE).
+ * How a version was created: automatically (AUTO), requested by the user (MANUAL), or just before a
+ * restore (PRE_RESTORE).
  */
 public enum VersionKind {
   AUTO,

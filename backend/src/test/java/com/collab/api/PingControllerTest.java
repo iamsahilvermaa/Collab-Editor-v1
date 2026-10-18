@@ -19,7 +19,7 @@ class PingControllerTest {
 
   @Autowired MockMvc mockMvc;
 
-  // SecurityConfig ko JwtService chahiye; is test mein asli wali ki zaroorat nahi
+  // SecurityConfig needs JwtService; not needed in this test
   @MockitoBean JwtService jwtService;
 
   @Test

@@ -7,7 +7,7 @@ public record AuthResponse(
     return new AuthResponse(token, "Bearer", expiresInSeconds, user);
   }
 
-  /** Email verify hone tak token nahi milta. */
+  /** Token is not issued until email is verified. */
   public static AuthResponse pendingVerification(UserResponse user) {
     return new AuthResponse(null, "Bearer", 0, user);
   }

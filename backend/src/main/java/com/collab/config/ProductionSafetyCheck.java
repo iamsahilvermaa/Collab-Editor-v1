@@ -11,16 +11,16 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 /**
- * Sirf {@code prod} profile mein: khatarnak dev defaults ke saath app start hi na ho.
+ * Only in the {@code prod} profile: the app must not start with dangerous dev defaults.
  *
- * <p>Chalane ka tareeka: {@code SPRING_PROFILES_ACTIVE=prod}, {@code APP_JWT_SECRET=<lamba random
- * secret>}, {@code APP_WS_ALLOWED_ORIGINS=https://tumhari-site.com}.
+ * <p>How to run: {@code SPRING_PROFILES_ACTIVE=prod}, {@code APP_JWT_SECRET=<long random
+ * secret>}, {@code APP_WS_ALLOWED_ORIGINS=https://your-site.com}.
  */
 @Component
 @Profile("prod")
 public class ProductionSafetyCheck {
 
-  /** Purana 2-argument rasta (email check ke bina), tests ke liye. */
+  /** Old 2-argument path (without email check), for tests. */
   public ProductionSafetyCheck(String jwtSecret, String[] allowedOrigins) {
     this(jwtSecret, allowedOrigins, false, "");
   }
@@ -34,7 +34,7 @@ public class ProductionSafetyCheck {
     List<String> problems = problems(jwtSecret, allowedOrigins, requireEmailVerification, mailHost);
     if (!problems.isEmpty()) {
       throw new IllegalStateException(
-          "Production mein ye settings theek nahi, isliye app start nahi hogi:\n - "
+          "Production settings are not correct, so the app will not start:\n - "
               + String.join("\n - ", problems));
     }
   }
@@ -50,25 +50,24 @@ public class ProductionSafetyCheck {
       String mailHost) {
     List<String> problems = new ArrayList<>();
 
-    // Step 3: verification zaroori hai par email bhejne ka rasta nahi, to koi signup poora nahi
-    // hoga
+    // Step 3: verification is required but there is no way to send email, so no signup can complete
     if (requireEmailVerification && (mailHost == null || mailHost.isBlank())) {
       problems.add(
-          "Email verification on hai par SMTP set nahi (env: SPRING_MAIL_HOST, SPRING_MAIL_USERNAME,"
-              + " SPRING_MAIL_PASSWORD), isliye kisi ko verification email nahi jayega");
+          "Email verification is on but SMTP is not set (env: SPRING_MAIL_HOST, SPRING_MAIL_USERNAME,"
+              + " SPRING_MAIL_PASSWORD), so no one will receive a verification email");
     }
 
     if (jwtSecret == null || jwtSecret.isBlank()) {
-      problems.add("app.jwt.secret (env: APP_JWT_SECRET) set nahi hai");
+      problems.add("app.jwt.secret (env: APP_JWT_SECRET) is not set");
     } else {
       String lower = jwtSecret.toLowerCase(Locale.ROOT);
       if (jwtSecret.equals(JwtService.DEV_DEFAULT_SECRET)
           || lower.startsWith("dev-only")
           || lower.contains("change-me")) {
-        problems.add("app.jwt.secret abhi bhi dev wala default/placeholder hai, apna secret do");
+        problems.add("app.jwt.secret is still the dev default/placeholder, provide your own secret");
       }
       if (jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8).length < 32) {
-        problems.add("app.jwt.secret kam se kam 32 characters ka hona chahiye");
+        problems.add("app.jwt.secret must be at least 32 characters");
       }
     }
 
@@ -77,8 +76,7 @@ public class ProductionSafetyCheck {
         !noOrigins && Arrays.stream(allowedOrigins).anyMatch(o -> o.trim().equals("*"));
     if (noOrigins || wildcard) {
       problems.add(
-          "app.ws.allowed-origins (env: APP_WS_ALLOWED_ORIGINS) mein \"*\" ya khali nahi chalega,"
-              + " apni site ka origin do");
+          "app.ws.allowed-origins (env: APP_WS_ALLOWED_ORIGINS) cannot be \"*\" or empty, provide your site's origin");
     }
     return problems;
   }

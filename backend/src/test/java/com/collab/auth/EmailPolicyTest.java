@@ -34,7 +34,7 @@ class EmailPolicyTest {
   void impossibleGmailAddressesAreRejected() {
     assertEquals("EMAIL_INVALID", gmailOnly.problem("ab@gmail.com")); // 6 se kam
     assertEquals("EMAIL_INVALID", gmailOnly.problem("sahil..k@gmail.com"));
-    assertEquals("EMAIL_INVALID", gmailOnly.problem("sahil_kumar@gmail.com")); // underscore nahi
+    assertEquals("EMAIL_INVALID", gmailOnly.problem("sahil_kumar@gmail.com")); // no underscore
     assertEquals("EMAIL_INVALID", gmailOnly.problem("no-at-sign"));
   }
 
