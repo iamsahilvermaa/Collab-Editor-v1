@@ -40,7 +40,15 @@ async function request(method, path, body) {
   return data;
 }
 
-const asList = (r) => (Array.isArray(r) ? r : r?.content || r?.items || r?.versions || []);
+const asList = (r) => {
+  if (Array.isArray(r)) return r;
+  if (r && typeof r === 'object') {
+    if (r.content !== undefined) return Array.isArray(r.content) ? r.content : [];
+    if (r.items !== undefined) return Array.isArray(r.items) ? r.items : [];
+    if (r.versions !== undefined) return Array.isArray(r.versions) ? r.versions : [];
+  }
+  return [];
+};
 
 export const api = {
   login: (email, password, code) =>
@@ -56,6 +64,7 @@ export const api = {
     request('POST', '/auth/signup', displayName ? { email, password, displayName } : { email, password }),
   me: () => request('GET', '/auth/me'),
   listDocs: async () => asList(await request('GET', '/documents')).map(normalizeDoc),
+  searchDocs: async (q) => asList(await request('GET', `/documents/search?q=${encodeURIComponent(q)}`)).map(normalizeDoc),
   listTrash: async () => asList(await request('GET', '/documents/trash')).map(normalizeDoc),
   getDoc: (id) => request('GET', `/documents/${id}`), // includes the stored HTML copy (seeds documents that predate Yjs)
   createDoc: (title, description = '', content = '') => request('POST', '/documents', { title, content, description }),
@@ -72,4 +81,15 @@ export const api = {
   getVersion: (id, vid) => request('GET', `/documents/${id}/versions/${vid}`),
   createVersion: (id, label) => request('POST', `/documents/${id}/versions`, { label }),
   restoreVersion: (id, vid) => request('POST', `/documents/${id}/versions/${vid}/restore`),
+  moveDoc: (id, folderId) => request('PATCH', `/documents/${id}/folder`, { folderId }),
+  listFolders: async () => asList(await request('GET', '/documents/folders')),
+  createFolder: (name, parentId) => request('POST', '/documents/folders', { name, parentId }),
+  createLink: (id, body) => request('POST', `/documents/${id}/links`, body),
+  listLinks: async (id) => asList(await request('GET', `/documents/${id}/links`)),
+  revokeLink: (id, linkId) => request('DELETE', `/documents/${id}/links/${linkId}`),
+  listComments: async (id) => asList(await request('GET', `/documents/${id}/comments`)),
+  addComment: (id, body) => request('POST', `/documents/${id}/comments`, body),
+  editComment: (id, commentId, body) => request('PATCH', `/documents/${id}/comments/${commentId}`, body),
+  deleteComment: (id, commentId) => request('DELETE', `/documents/${id}/comments/${commentId}`),
+  resolveComment: (id, commentId, resolved) => request('PATCH', `/documents/${id}/comments/${commentId}/resolve`, { resolved }),
 };

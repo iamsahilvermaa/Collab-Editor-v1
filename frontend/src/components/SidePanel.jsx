@@ -1,9 +1,11 @@
-import { Activity, History, ListFilter, UserPlus, Users } from 'lucide-react';
+import { Activity, History, ListFilter, UserPlus, Users, MessageCircle } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import VersionsPanel from './VersionsPanel.jsx';
+import CommentsPanel from './CommentsPanel.jsx';
 
 const TABS = [
   { id: 'versions', label: 'History', Icon: History },
+  { id: 'comments', label: 'Comments', Icon: MessageCircle },
   { id: 'outline', label: 'Outline', Icon: ListFilter },
   { id: 'people', label: 'People', Icon: Users },
   { id: 'activity', label: 'Activity', Icon: Activity },
@@ -27,6 +29,7 @@ export default function SidePanel({ tab, setTab, docId, users, meId, events, hea
       </div>
       <div className="side-body">
         {tab === 'versions' && <VersionsPanel docId={docId} canRestore={canEdit} canCreate={canEdit} toast={toast} currentText={currentText} onRestored={onRestored} onBeforeVersion={onBeforeVersion} />}
+        {tab === 'comments' && <CommentsPanel docId={docId} canEdit={canEdit} meId={meId} toast={toast} />}
         {tab === 'outline' && (
           <ul className="outline">
             {headings.length === 0 && <li className="muted small pad">Headings in this document show up here. Use Title or Heading 1–6, then click a row to jump.</li>}

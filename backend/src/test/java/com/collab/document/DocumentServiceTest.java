@@ -13,9 +13,11 @@ import static org.mockito.Mockito.when;
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
 import com.collab.document.dto.DocumentResponse;
+import com.collab.document.dto.DocumentSummary;
 import com.collab.document.dto.UpdateDocumentRequest;
 import com.collab.user.User;
 import com.collab.user.UserRepository;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,9 +29,12 @@ class DocumentServiceTest {
 
   private final DocumentRepository documents = mock(DocumentRepository.class);
   private final DocumentMemberRepository members = mock(DocumentMemberRepository.class);
+  private final FolderRepository folders = mock(FolderRepository.class);
+  private final DocumentLinkRepository links = mock(DocumentLinkRepository.class);
+  private final DocumentCommentRepository comments = mock(DocumentCommentRepository.class);
   private final UserRepository users = mock(UserRepository.class);
   private final DocumentService service =
-      new DocumentService(documents, members, users, mock(ApplicationEventPublisher.class));
+      new DocumentService(documents, members, folders, links, comments, users, mock(ApplicationEventPublisher.class));
 
   private final UUID ownerId = UUID.randomUUID();
   private final UUID otherId = UUID.randomUUID();
@@ -231,5 +236,70 @@ class DocumentServiceTest {
         () ->
             service.addMember(
                 other, docId, new AddMemberRequest("owner@example.com", MemberRole.VIEWER)));
+  }
+
+  private Document page(String title, String description, String html) {
+    Document d = new Document(ownerId, title, html);
+    d.setDescription(description);
+    ReflectionTestUtils.setField(d, "id", UUID.randomUUID());
+    return d;
+  }
+
+  @Test
+  void searchFindsTheTextOfAPageButNotItsMarkup() {
+    Document hit = page("Notes", "", "<p>Quarterly <b>budget</b> review</p>");
+    Document markupOnly = page("Other", "", "<span class=\"budget-x\">nothing</span>");
+    when(documents.findAccessibleBy(ownerId)).thenReturn(List.of(hit, markupOnly));
+
+    List<DocumentSummary> byText = service.search(owner, "BUDGET");
+    List<DocumentSummary> byTag = service.search(owner, "span");
+
+    assertEquals(1, byText.size());
+    assertEquals(hit.getId(), byText.get(0).id());
+    assertEquals(0, byTag.size());
+  }
+
+  @Test
+  void searchAlsoMatchesTitleAndDescriptionAndTreatsPercentLiterally() {
+    Document byTitle = page("Roadmap 100%", "", "<p>x</p>");
+    Document byDescription = page("Misc", "launch plan", "<p>y</p>");
+    Document neither = page("Else", "", "<p>z</p>");
+    when(documents.findAccessibleBy(ownerId)).thenReturn(List.of(byTitle, byDescription, neither));
+
+    assertEquals(1, service.search(owner, "100%").size());
+    assertEquals(byDescription.getId(), service.search(owner, "launch").get(0).id());
+  }
+
+  @Test
+  void aBlankSearchListsEverything() {
+    Document a = page("A", "", "<p>a</p>");
+    when(documents.findAccessibleBy(ownerId)).thenReturn(List.of(a));
+
+    assertEquals(1, service.search(owner, "   ").size());
+  }
+
+  @Test
+  void theListCarriesAPlainTextPreview() {
+    Document a = page("A", "", "<h1>Hi</h1><p>there &amp; welcome</p>");
+    when(documents.findAccessibleBy(ownerId)).thenReturn(List.of(a));
+
+    assertEquals("Hi there & welcome", service.list(owner).get(0).preview());
+  }
+
+  @Test
+  void listFoldersReturnsFoldersAtEveryLevel() {
+    Folder top = new Folder(ownerId, null, "Work");
+    Folder nested = new Folder(ownerId, UUID.randomUUID(), "2026");
+    when(folders.findByOwner(ownerId)).thenReturn(List.of(top, nested));
+
+    assertEquals(2, service.listFolders(owner).size());
+  }
+
+  @Test
+  void aFolderCannotBeCreatedInsideSomeoneElsesFolder() {
+    UUID parent = UUID.randomUUID();
+    when(folders.findByIdAndOwnerId(parent, ownerId)).thenReturn(Optional.empty());
+
+    assertThrows(DocumentNotFoundException.class, () -> service.createFolder(owner, parent, "Sub"));
   }
 }

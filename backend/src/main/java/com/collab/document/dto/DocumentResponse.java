@@ -14,7 +14,9 @@ public record DocumentResponse(
     Access access,
     Long version,
     Instant createdAt,
-    Instant updatedAt) {
+    Instant updatedAt,
+    UUID lastEditorId,
+    UUID folderId) {
 
   public static DocumentResponse of(Document doc, Access access) {
     return new DocumentResponse(
@@ -26,6 +28,8 @@ public record DocumentResponse(
         access,
         doc.getVersion(),
         doc.getCreatedAt(),
-        doc.getUpdatedAt());
+        doc.getUpdatedAt(),
+        doc.getLastEditorId(),
+        doc.getFolderId());
   }
 }

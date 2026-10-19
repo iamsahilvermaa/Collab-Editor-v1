@@ -2,10 +2,18 @@ package com.collab.document;
 
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
+import com.collab.document.dto.CommentRequest;
+import com.collab.document.dto.CommentResponse;
 import com.collab.document.dto.CreateDocumentRequest;
+import com.collab.document.dto.CreateFolderRequest;
+import com.collab.document.dto.DocumentLinkInfo;
+import com.collab.document.dto.DocumentLinkRequest;
 import com.collab.document.dto.DocumentResponse;
 import com.collab.document.dto.DocumentSummary;
+import com.collab.document.dto.FolderResponse;
 import com.collab.document.dto.MemberResponse;
+import com.collab.document.dto.MoveDocumentRequest;
+import com.collab.document.dto.ResolveCommentRequest;
 import com.collab.document.dto.UpdateDocumentRequest;
 import jakarta.validation.Valid;
 import java.util.List;
@@ -20,6 +28,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -43,6 +52,15 @@ public class DocumentController {
   @GetMapping
   public List<DocumentSummary> list(@AuthenticationPrincipal AuthUser user) {
     return service.list(user);
+  }
+
+  /** Search accessible documents by title, description or content. */
+  @GetMapping("/search")
+  public List<DocumentSummary> search(
+      @AuthenticationPrincipal AuthUser user,
+      @RequestParam(name = "q", defaultValue = "") String q) {
+    if (q == null || q.isBlank()) return service.list(user);
+    return service.search(user, q);
   }
 
   @GetMapping("/trash")
@@ -117,5 +135,98 @@ public class DocumentController {
   public void removeMember(
       @AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @PathVariable UUID userId) {
     service.removeMember(user, id, userId);
+  }
+
+  // ---- folders ----
+
+  @GetMapping("/folders")
+  public List<FolderResponse> listFolders(@AuthenticationPrincipal AuthUser user) {
+    return service.listFolders(user).stream().map(FolderResponse::of).toList();
+  }
+
+  @PostMapping("/folders")
+  @ResponseStatus(HttpStatus.CREATED)
+  public FolderResponse createFolder(
+      @AuthenticationPrincipal AuthUser user,
+      @Valid @RequestBody CreateFolderRequest request) {
+    return FolderResponse.of(service.createFolder(user, request.parentId(), request.name()));
+  }
+
+  @PatchMapping("/{id}/folder")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void moveDocument(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID id,
+      @Valid @RequestBody MoveDocumentRequest request) {
+    service.moveDocument(user, id, request.folderId());
+  }
+
+  // ---- shareable links ----
+
+  @PostMapping("/{id}/links")
+  @ResponseStatus(HttpStatus.CREATED)
+  public String createLink(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID id,
+      @Valid @RequestBody DocumentLinkRequest request) {
+    return service.createLink(user, id, request.expiresAt());
+  }
+
+  @GetMapping("/{id}/links")
+  public List<DocumentLinkInfo> listLinks(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    return service.listLinks(user, id);
+  }
+
+  @DeleteMapping("/{id}/links/{linkId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void revokeLink(
+      @AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @PathVariable UUID linkId) {
+    service.revokeLink(user, id, linkId);
+  }
+
+  @GetMapping("/links/{token}")
+  public UUID resolveLink(@PathVariable String token) {
+    return service.resolveLink(token);
+  }
+
+  // ---- comments ----
+
+  @GetMapping("/{id}/comments")
+  public List<CommentResponse> listComments(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+    return service.listComments(user, id);
+  }
+
+  @PostMapping("/{id}/comments")
+  @ResponseStatus(HttpStatus.CREATED)
+  public CommentResponse addComment(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID id,
+      @Valid @RequestBody CommentRequest request) {
+    return service.addComment(user, id, request);
+  }
+
+  @PatchMapping("/{id}/comments/{commentId}")
+  public CommentResponse editComment(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID id,
+      @PathVariable UUID commentId,
+      @Valid @RequestBody CommentRequest request) {
+    return service.editComment(user, id, commentId, request.text());
+  }
+
+  @DeleteMapping("/{id}/comments/{commentId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteComment(
+      @AuthenticationPrincipal AuthUser user, @PathVariable UUID id, @PathVariable UUID commentId) {
+    service.deleteComment(user, id, commentId);
+  }
+
+  @PatchMapping("/{id}/comments/{commentId}/resolve")
+  public CommentResponse resolveComment(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID id,
+      @PathVariable UUID commentId,
+      @RequestBody ResolveCommentRequest request) {
+    return service.resolveComment(user, id, commentId, request.resolved());
   }
 }

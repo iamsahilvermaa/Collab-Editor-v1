@@ -59,3 +59,37 @@ export function fmtWhen(iso, now = new Date()) {
   }
   return d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
 }
+
+/** Title or description contains the search text (case-insensitive). */
+export const docMatches = (d, q) => {
+  const needle = (q || '').trim().toLowerCase();
+  if (!needle) return true;
+  return title(d).includes(needle) || (d.description || '').toLowerCase().includes(needle);
+};
+
+const parentOf = (f) => f.parentId || null;
+
+/** Folders directly inside `parentId` (null = the top level), by name. */
+export function childFolders(folders, parentId = null) {
+  const want = parentId || null;
+  return (folders || [])
+    .filter((f) => parentOf(f) === want)
+    .sort((a, b) => (a.name || '').toLowerCase().localeCompare((b.name || '').toLowerCase()));
+}
+
+/** The folders from the top level down to `id`, e.g. [Projects, 2026, Reports]. Empty when unknown. */
+export function folderPath(folders, id) {
+  const byId = new Map((folders || []).map((f) => [f.id, f]));
+  const path = [];
+  const seen = new Set();
+  let cur = id ? byId.get(id) : null;
+  while (cur && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    path.unshift(cur);
+    cur = parentOf(cur) ? byId.get(parentOf(cur)) : null;
+  }
+  return path;
+}
+
+/** "Projects / 2026 / Reports" */
+export const folderLabel = (folders, id) => folderPath(folders, id).map((f) => f.name).join(' / ');

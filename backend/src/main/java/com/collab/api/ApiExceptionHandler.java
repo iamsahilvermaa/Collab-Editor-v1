@@ -50,7 +50,6 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(AuthFailureException.class)
   public ResponseEntity<Map<String, Object>> handleAuthFailure(AuthFailureException ex) {
-    // details.code: the frontend decides from this (TOTP_REQUIRED, EMAIL_NOT_VERIFIED...)
     return body(ex.status(), ex.getMessage(), Map.of("code", ex.code()));
   }
 

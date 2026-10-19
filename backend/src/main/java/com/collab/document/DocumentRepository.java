@@ -20,6 +20,30 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
       """)
   List<Document> findAccessibleBy(@Param("userId") UUID userId);
 
+  /** The user's own documents plus documents shared with them that are in a given folder. */
+  @Query(
+      """
+      select d from Document d
+      where d.deletedAt is null
+        and d.folderId = :folderId
+        and (d.ownerId = :userId
+             or d.id in (select m.documentId from DocumentMember m where m.userId = :userId))
+      order by d.updatedAt desc
+      """)
+  List<Document> findAccessibleByFolder(@Param("userId") UUID userId, @Param("folderId") UUID folderId);
+
+  /** The user's own documents plus documents shared with them that are in the root (no folder). */
+  @Query(
+      """
+      select d from Document d
+      where d.deletedAt is null
+        and d.folderId is null
+        and (d.ownerId = :userId
+             or d.id in (select m.documentId from DocumentMember m where m.userId = :userId))
+      order by d.updatedAt desc
+      """)
+  List<Document> findAccessibleRoot(@Param("userId") UUID userId);
+
   /** Documents the user owns that are in the trash, most recently trashed first. */
   @Query(
       "select d from Document d where d.ownerId = :userId and d.deletedAt is not null"
@@ -56,4 +80,11 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
               + " where id = :id",
       nativeQuery = true)
   int updateContent(@Param("id") UUID id, @Param("content") String content);
+
+  /** Records who last changed the page (live edits go through {@link #updateContent}). */
+  @Modifying
+  @Query(
+      value = "update documents set last_editor_id = :userId where id = :id",
+      nativeQuery = true)
+  int touchLastEditor(@Param("id") UUID id, @Param("userId") UUID userId);
 }

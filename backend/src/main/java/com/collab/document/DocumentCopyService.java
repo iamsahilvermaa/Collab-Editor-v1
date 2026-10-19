@@ -59,6 +59,9 @@ public class DocumentCopyService implements DocumentCopies {
       snapshotIfChanged(documentId, before, VersionKind.AUTO, null);
     }
     documents.updateContent(documentId, html);
+    if (userId != null) {
+      documents.touchLastEditor(documentId, userId);
+    }
   }
 
   /**
@@ -71,6 +74,9 @@ public class DocumentCopyService implements DocumentCopies {
     Document doc = documents.findById(documentId).orElseThrow(DocumentNotFoundException::new);
     snapshotIfChanged(documentId, doc.getContent(), VersionKind.PRE_RESTORE, byUserId);
     documents.updateContent(documentId, content);
+    if (byUserId != null) {
+      documents.touchLastEditor(documentId, byUserId);
+    }
   }
 
   private boolean autoVersionDue(UUID documentId) {

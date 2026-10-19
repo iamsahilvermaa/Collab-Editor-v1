@@ -1,6 +1,6 @@
 // Run: node src/docs/listing.test.mjs
 import assert from 'node:assert/strict';
-import { normalizeDoc, sortDocs, visibleDocs, fmtWhen } from './listing.js';
+import { normalizeDoc, sortDocs, visibleDocs, fmtWhen, docMatches, childFolders, folderPath, folderLabel } from './listing.js';
 
 const docs = [
   { id: 'a', title: 'Budget', description: 'Q3 numbers', role: 'OWNER', ownerName: 'Zed', starred: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-03-01T00:00:00Z' },
@@ -37,3 +37,25 @@ assert.match(fmtWhen(new Date(2026, 8, 1).toISOString(), now), /2026/);
 assert.equal(fmtWhen(null, now), '');
 
 console.log('listing tests passed');
+
+// Search text and folders
+assert.equal(docMatches(docs[0], 'q3'), true);
+assert.equal(docMatches(docs[1], 'q3'), false);
+assert.equal(docMatches(docs[1], '   '), true);
+
+const tree = [
+  { id: 'f1', name: 'Work', parentId: null },
+  { id: 'f2', name: 'archive', parentId: 'f1' },
+  { id: 'f3', name: '2026', parentId: 'f2' },
+  { id: 'f4', name: 'Personal' },
+];
+assert.deepEqual(childFolders(tree).map((f) => f.id), ['f4', 'f1']);          // Personal, Work (by name)
+assert.deepEqual(childFolders(tree, 'f1').map((f) => f.id), ['f2']);
+assert.deepEqual(childFolders(tree, 'f3'), []);
+assert.deepEqual(folderPath(tree, 'f3').map((f) => f.id), ['f1', 'f2', 'f3']);
+assert.equal(folderLabel(tree, 'f3'), 'Work / archive / 2026');
+assert.deepEqual(folderPath(tree, null), []);
+assert.deepEqual(folderPath(tree, 'missing'), []);
+const loop = [{ id: 'a', name: 'A', parentId: 'b' }, { id: 'b', name: 'B', parentId: 'a' }];
+assert.equal(folderPath(loop, 'a').length, 2);                                 // a cycle must not hang
+console.log('listing helpers ok');

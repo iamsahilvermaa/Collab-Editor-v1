@@ -63,6 +63,24 @@ class DocumentCopyServiceTest {
   }
 
   @Test
+  void aChangedCopyRecordsWhoEditedLast() {
+    stored("<p>before</p>");
+
+    service.save(docId, userId, "<p>after</p>");
+
+    verify(documents).touchLastEditor(docId, userId);
+  }
+
+  @Test
+  void anUnchangedCopyDoesNotTouchTheLastEditor() {
+    stored("<p>same</p>");
+
+    service.save(docId, userId, "<p>same</p>");
+
+    verify(documents, never()).touchLastEditor(any(), any());
+  }
+
+  @Test
   void aSecondCopyWithinTheIntervalTakesNoNewAutoVersion() {
     stored("<p>one</p>");
     service.save(docId, userId, "<p>two</p>");

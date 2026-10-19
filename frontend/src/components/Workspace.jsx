@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Clock3, Copy, FileText, Grid2X2, List, ListFilter, MoreHorizontal, Plus, Search, Share2, ShieldCheck, Star, Trash2, RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock3, Copy, FileText, Folder, FolderPlus, Grid2X2, Home, List, ListFilter, MoreHorizontal, Plus, Search, Share2, ShieldCheck, Star, Trash2, RotateCcw } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import { Pencil } from './Icons.jsx';
-import { SORTS, fmtWhen, visibleDocs } from '../docs/listing.js';
+import { SORTS, childFolders, docMatches, fmtWhen, folderLabel, folderPath, visibleDocs } from '../docs/listing.js';
+import { api } from '../api.js';
 
 const TITLES = {
   all: ['Your documents', 'Everything you write, share and keep in one place.'],
@@ -27,34 +28,72 @@ const colorOf = (id) => {
   return COLORS[h % COLORS.length];
 };
 
-function Thumb({ doc, index }) {
+// The folder you are in is kept for the browser tab, so closing a document returns you to it.
+const FOLDER_KEY = 'collab.folder';
+const readFolder = () => {
+  try { return sessionStorage.getItem(FOLDER_KEY) || null; } catch { return null; }
+};
+const writeFolder = (id) => {
+  try { id ? sessionStorage.setItem(FOLDER_KEY, id) : sessionStorage.removeItem(FOLDER_KEY); } catch { /* ignore */ }
+};
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+// A small page showing the real title and the first words of the document.
+function Thumb({ doc }) {
+  const preview = (doc.preview || '').trim();
   return (
     <div className={`doc-thumbnail thumb-${colorOf(doc.id)}`}>
       <div className="thumb-paper">
-        <div className="thumb-title" style={{ width: `${48 + (index % 3) * 12}%` }} />
-        <div className="thumb-line" /><div className="thumb-line short" />
-        <div className="thumb-gap" />
-        <div className="thumb-heading" />
-        <div className="thumb-line" /><div className="thumb-line" /><div className="thumb-line short" />
-        <div className="thumb-gap" />
-        <div className="thumb-line" /><div className="thumb-line short" />
+        <div className="thumb-doc-title">{doc.title || 'Untitled'}</div>
+        {preview ? (
+          <div className="thumb-preview">{preview}</div>
+        ) : (
+          <>
+            <div className="thumb-line" /><div className="thumb-line short" />
+            <div className="thumb-empty">Empty document</div>
+          </>
+        )}
       </div>
       <span className="doc-kind"><FileText size={13} /></span>
     </div>
   );
 }
 
-function DocumentCard({ doc, index, layout, inTrash, menuOpen, setMenu, a }) {
+function FolderCard({ folder, layout, docCount, subCount, path, onOpen }) {
+  return (
+    <div className={`document-card folder-card ${layout === 'list' ? 'list-card' : ''}`}>
+      <button type="button" className="doc-open" onClick={() => onOpen(folder)} title={path || folder.name}>
+        <div className="folder-thumb"><Folder size={layout === 'list' ? 20 : 34} /></div>
+        <div className="doc-card-body">
+          <div className="doc-card-title"><b>{folder.name}</b></div>
+          <div className="doc-card-meta">
+            <span>{plural(docCount, 'document')}</span>
+            {subCount > 0 && <><span className="meta-dot" /><span>{plural(subCount, 'folder')}</span></>}
+            {path && path !== folder.name && <><span className="meta-dot" /><span>{path}</span></>}
+          </div>
+        </div>
+      </button>
+    </div>
+  );
+}
+
+function DocumentCard({ doc, layout, inTrash, menuOpen, setMenu, a, selected, onSelect, moveDocToFolder, folderOptions, moveMenuOpen, setMoveMenu }) {
   const isOwner = doc.role === 'OWNER';
   const canRename = isOwner || doc.role === 'EDITOR';
   const who = isOwner ? 'You' : doc.ownerName || 'Someone';
+  const lastEditor = doc.lastEditorName || (doc.lastEditorId ? 'Someone' : null);
   const when = inTrash ? `Trashed ${fmtWhen(doc.deletedAt)}` : fmtWhen(doc.updatedAt);
-  const tip = `${doc.title || 'Untitled'}\nOwner: ${who}\nCreated: ${fmtWhen(doc.createdAt)}\nModified: ${fmtWhen(doc.updatedAt)}${doc.description ? `\n${doc.description}` : ''}`;
+  const tip = `${doc.title || 'Untitled'}\nOwner: ${who}\nCreated: ${fmtWhen(doc.createdAt)}\nModified: ${fmtWhen(doc.updatedAt)}${lastEditor ? `\nLast edited by: ${lastEditor}` : ''}${doc.description ? `\n${doc.description}` : ''}`;
   const run = (fn) => () => { setMenu(null); fn(doc); };
+  const isSelected = selected.has(doc.id);
+  const toggle = (e) => { e.stopPropagation(); onSelect(doc.id); };
+  const moveTargets = folderOptions.filter((f) => f.id !== doc.folderId);
   return (
-    <div className={`document-card ${layout === 'list' ? 'list-card' : ''}`}>
+    <div className={`document-card ${layout === 'list' ? 'list-card' : ''} ${isSelected ? 'selected' : ''}`}>
       <button type="button" className={`doc-open ${inTrash ? 'static' : ''}`} onClick={() => { if (!inTrash) a.open(doc); }} tabIndex={inTrash ? -1 : undefined} title={tip}>
-        <Thumb doc={doc} index={index} />
+        <input type="checkbox" className="doc-select" checked={isSelected} onChange={toggle} aria-label={`Select ${doc.title}`} />
+        <Thumb doc={doc} />
         <div className="doc-card-body">
           <div className="doc-card-title">
             <b>{doc.title || 'Untitled'}</b>
@@ -64,7 +103,14 @@ function DocumentCard({ doc, index, layout, inTrash, menuOpen, setMenu, a }) {
           {doc.description && layout === 'list' && <div className="doc-card-desc">{doc.description}</div>}
           <div className="doc-card-meta">
             <Avatar id={doc.ownerId ?? who} name={who} size={19} />
-            <span>{who}</span><span className="meta-dot" /><span>{when}</span>
+            <span>{who}</span>
+            {lastEditor && (
+              <>
+                <span className="meta-dot" />
+                <span>Edited by {lastEditor}</span>
+              </>
+            )}
+            <span className="meta-dot" /><span>{when}</span>
           </div>
         </div>
       </button>
@@ -80,7 +126,7 @@ function DocumentCard({ doc, index, layout, inTrash, menuOpen, setMenu, a }) {
               <Star size={14} fill={doc.starred ? 'currentColor' : 'none'} />
             </button>
             {isOwner && <button type="button" className="bare-icon" title="Share" aria-label={`Share ${doc.title}`} onClick={() => a.share(doc)}><Share2 size={14} /></button>}
-            <button type="button" className="bare-icon" title="More actions" aria-label={`More actions for ${doc.title}`} aria-expanded={menuOpen} onClick={() => setMenu(menuOpen ? null : doc.id)}><MoreHorizontal size={15} /></button>
+            <button type="button" className="bare-icon" title="More actions" aria-label={`More actions for ${doc.title}`} aria-expanded={menuOpen} onClick={(e) => { e.stopPropagation(); setMoveMenu(null); setMenu(menuOpen ? null : doc.id); }}><MoreHorizontal size={15} /></button>
           </>
         )}
         {menuOpen && !inTrash && (
@@ -89,7 +135,20 @@ function DocumentCard({ doc, index, layout, inTrash, menuOpen, setMenu, a }) {
             <button type="button" role="menuitem" onClick={run(a.duplicate)}><Copy size={14} /> Make a copy</button>
             {canRename && <button type="button" role="menuitem" onClick={run(a.details)}><Pencil width={14} height={14} /> Rename / description</button>}
             <button type="button" role="menuitem" onClick={run(a.star)}><Star size={14} /> {doc.starred ? 'Remove star' : 'Add star'}</button>
+            {isOwner && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMoveMenu(doc.id); }}><Folder size={14} /> Move to folder</button>}
             {isOwner && <button type="button" role="menuitem" className="danger" onClick={run(a.trash)}><Trash2 size={14} /> Move to trash</button>}
+          </div>
+        )}
+        {moveMenuOpen && (
+          <div className="doc-popover move-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+            <div className="menu-title">Move to…</div>
+            {doc.folderId && (
+              <button type="button" role="menuitem" onClick={() => { moveDocToFolder(doc.id, null); setMoveMenu(null); }}><Home size={13} /> Home (no folder)</button>
+            )}
+            {moveTargets.map((f) => (
+              <button key={f.id} type="button" role="menuitem" onClick={() => { moveDocToFolder(doc.id, f.id); setMoveMenu(null); }}><Folder size={13} /> {f.label}</button>
+            ))}
+            {moveTargets.length === 0 && !doc.folderId && <div className="menu-empty">No folders yet. Use “New folder” on the Home page first.</div>}
           </div>
         )}
       </div>
@@ -97,40 +156,168 @@ function DocumentCard({ doc, index, layout, inTrash, menuOpen, setMenu, a }) {
   );
 }
 
-// The "documents" page: search, sort, grid / list, and a card per document.
-// `docs` is null while loading. `actions` = {open, star, share, duplicate, details, trash, restore, purge}.
+// The "documents" page: search, sort, type filter, folders, grid / list, and a card per document.
+// `docs` is null while loading. `actions` = {open, star, share, duplicate, details, trash, restore, purge, moveToFolder}.
 export default function Workspace({ view, docs, trash, onNew, actions }) {
   const inTrash = view === 'trash';
+  const inHome = !inTrash && view === 'all';
   const source = inTrash ? trash : docs;
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('modified');
+  const [typeFilter, setTypeFilter] = useState('all'); // all | docs | folders (Home only)
   const [layout, setLayout] = useState(() => {
     try { return localStorage.getItem('collab.layout') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
   });
   const [menu, setMenu] = useState(null);
+  const [moveMenu, setMoveMenu] = useState(null); // doc id whose "move to folder" list is open, or 'bulk'
+  const [selected, setSelected] = useState(() => new Set());
+  const [folders, setFolders] = useState([]);
+  const [foldersLoaded, setFoldersLoaded] = useState(false);
+  const [currentId, setCurrentId] = useState(readFolder);
+  const [found, setFound] = useState({ q: '', ids: null }); // ids the server found for `q` (content search)
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [folderError, setFolderError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const q = query.trim();
+  const searching = q.length > 0;
+
+  const setCurrent = (id) => { setCurrentId(id); writeFolder(id); };
+
+  useEffect(() => {
+    let live = true;
+    api.listFolders()
+      .then((fs) => { if (live) { setFolders(fs || []); setFoldersLoaded(true); } })
+      .catch(() => { if (live) setFoldersLoaded(true); });
+    return () => { live = false; };
+  }, []);
+
+  // A remembered folder that no longer exists sends you back to Home.
+  useEffect(() => {
+    if (foldersLoaded && currentId && !folders.some((f) => f.id === currentId)) setCurrent(null);
+  }, [foldersLoaded, folders, currentId]);
+
+  useEffect(() => { setSelected(new Set()); setMenu(null); setMoveMenu(null); }, [view]);
+
+  // Full-text search runs on the server (title, description and the text of the page). Titles and
+  // descriptions also match instantly in the browser, so a slow or failed request never empties the list.
+  useEffect(() => {
+    if (!q || inTrash) return undefined;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      api.searchDocs(q)
+        .then((r) => { if (!cancelled) setFound({ q, ids: new Set(r.map((d) => d.id)) }); })
+        .catch(() => { if (!cancelled) setFound({ q, ids: null }); });
+    }, 250);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [q, inTrash]);
+  const matchIds = found.q === q ? found.ids : null;
+  const searchPending = searching && !inTrash && found.q !== q;
+
+  // Close the card menu on any outside click or Escape.
+  useEffect(() => {
+    if (menu == null && moveMenu == null) return undefined;
+    const close = () => { setMenu(null); setMoveMenu(null); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', onKey); };
+  }, [menu, moveMenu]);
 
   const chooseLayout = (l) => {
     setLayout(l);
     try { localStorage.setItem('collab.layout', l); } catch { /* ignore */ }
   };
+  const toggleSelect = (id) => {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
 
-  // Close the card menu on any outside click or Escape.
-  useEffect(() => {
-    if (menu == null) return undefined;
-    const close = () => setMenu(null);
-    const onKey = (e) => { if (e.key === 'Escape') setMenu(null); };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('click', close); document.removeEventListener('keydown', onKey); };
-  }, [menu]);
-
-  const list = useMemo(
-    () => (source ? visibleDocs(source, { view: inTrash ? 'all' : view, query, sort }) : []),
-    [source, inTrash, view, query, sort],
+  // ---- what to show ----
+  const folderOptions = useMemo(
+    () => folders.map((f) => ({ id: f.id, label: folderLabel(folders, f.id) })).sort((x, y) => x.label.localeCompare(y.label)),
+    [folders],
   );
+  const crumbs = useMemo(() => folderPath(folders, currentId), [folders, currentId]);
+
+  const docsShown = useMemo(() => {
+    if (!source) return [];
+    if (inHome && typeFilter === 'folders') return [];
+    // Searching in "Recent" looks through all documents, not just the ten shown there.
+    const listView = inTrash ? 'all' : searching && view === 'recent' ? 'all' : view;
+    let items = visibleDocs(source, { view: listView, query: '', sort: view === 'recent' ? 'modified' : sort });
+    if (searching) items = items.filter((d) => docMatches(d, q) || (matchIds && matchIds.has(d.id)));
+    else if (inHome) items = items.filter((d) => (d.folderId || null) === currentId);
+    return items;
+  }, [source, inTrash, inHome, view, sort, searching, q, matchIds, currentId, typeFilter]);
+
+  const foldersShown = useMemo(() => {
+    if (!inHome || typeFilter === 'docs') return [];
+    if (searching) {
+      const needle = q.toLowerCase();
+      return folders.filter((f) => (f.name || '').toLowerCase().includes(needle));
+    }
+    return childFolders(folders, currentId);
+  }, [inHome, typeFilter, searching, q, folders, currentId]);
+
+  const docCounts = useMemo(() => {
+    const m = new Map();
+    for (const d of docs || []) if (d.folderId) m.set(d.folderId, (m.get(d.folderId) || 0) + 1);
+    return m;
+  }, [docs]);
+
   const [title, subtitle] = TITLES[view] || TITLES.all;
   const sortLabel = SORTS.find((s) => s.id === sort)?.label || 'Last modified';
   const nextSort = () => setSort(SORTS[(SORTS.findIndex((s) => s.id === sort) + 1) % SORTS.length].id);
+
+  // ---- actions ----
+  const openFolder = (f) => { setCurrent(f.id); setQuery(''); setTypeFilter('all'); setSelected(new Set()); setCreating(false); };
+  const goTo = (id) => { setCurrent(id); setSelected(new Set()); setCreating(false); };
+
+  const createFolder = async () => {
+    const name = newName.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    setFolderError('');
+    try {
+      const f = await api.createFolder(name, currentId);
+      setFolders((fs) => [f, ...fs]);
+      setNewName('');
+      setCreating(false);
+    } catch (err) {
+      setFolderError(err.message || 'Could not create the folder.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveDocToFolder = (docId, folderId) => { actions.moveToFolder?.(docId, folderId); };
+  const ownedSelection = () => docsShown.filter((d) => selected.has(d.id) && d.role === 'OWNER');
+  const runOnSelected = (fn, ownedOnly = false) => {
+    const picked = ownedOnly ? ownedSelection() : docsShown.filter((d) => selected.has(d.id));
+    picked.forEach((d) => fn(d));
+    setSelected(new Set());
+  };
+  const moveSelectedToFolder = (folderId) => {
+    ownedSelection().forEach((d) => actions.moveToFolder?.(d.id, folderId));
+    setSelected(new Set());
+    setMoveMenu(null);
+  };
+
+  const bulkLabel = inTrash ? 'Restore all' : 'Move all to trash';
+  const bulkAction = inTrash ? actions.restore : actions.trash;
+
+  const nothing = docsShown.length === 0 && foldersShown.length === 0;
+  const countText = !source ? 'Loading…'
+    : searchPending ? 'Searching…'
+      : `${plural(docsShown.length, 'document')}${foldersShown.length ? ` · ${plural(foldersShown.length, 'folder')}` : ''}`;
+  const emptyText = searching ? 'Try a different word, or clear the search box.'
+    : inHome && currentId ? 'This folder is empty. Move documents here from the “⋯” menu on a card.'
+      : EMPTY[view] || EMPTY.all;
 
   return (
     <div className="workspace-page">
@@ -141,14 +328,61 @@ export default function Workspace({ view, docs, trash, onNew, actions }) {
           <p>{subtitle}</p>
         </div>
         {!inTrash && <button type="button" className="primary-btn" onClick={onNew}><Plus size={16} /> New document</button>}
+        {selected.size > 0 && (
+          <div className="bulk-toolbar">
+            <span>{selected.size} selected</span>
+            <button type="button" className="bare-icon" onClick={() => runOnSelected(bulkAction, !inTrash)} title={bulkLabel} aria-label={bulkLabel}>{inTrash ? <RotateCcw size={14} /> : <Trash2 size={14} />}</button>
+            {inTrash && <button type="button" className="bare-icon danger" onClick={() => runOnSelected(actions.purge)} title="Delete forever" aria-label="Delete forever"><Trash2 size={14} /></button>}
+            {!inTrash && <button type="button" className="bare-icon" onClick={() => runOnSelected(actions.star)} title="Star selected" aria-label="Star selected"><Star size={14} /></button>}
+            {!inTrash && (
+              <span className="bulk-move" onClick={(e) => e.stopPropagation()}>
+                <button type="button" className="bare-icon" onClick={(e) => { e.stopPropagation(); setMenu(null); setMoveMenu(moveMenu === 'bulk' ? null : 'bulk'); }} title="Move to folder" aria-label="Move to folder"><Folder size={14} /></button>
+                {moveMenu === 'bulk' && (
+                  <div className="doc-popover move-menu" role="menu">
+                    <div className="menu-title">Move {plural(ownedSelection().length, 'document')} to…</div>
+                    <button type="button" role="menuitem" onClick={() => moveSelectedToFolder(null)}><Home size={13} /> Home (no folder)</button>
+                    {folderOptions.map((f) => <button key={f.id} type="button" role="menuitem" onClick={() => moveSelectedToFolder(f.id)}><Folder size={13} /> {f.label}</button>)}
+                  </div>
+                )}
+              </span>
+            )}
+            <button type="button" className="bare-icon" onClick={() => setSelected(new Set())} title="Clear selection" aria-label="Clear selection"><span>✕</span></button>
+          </div>
+        )}
       </div>
+
+      {inHome && !searching && (crumbs.length > 0) && (
+        <nav className="folder-pills" aria-label="Folder path">
+          <button type="button" className="pill" onClick={() => goTo(null)}><Home size={13} /> Home</button>
+          {crumbs.map((c, i) => (
+            <span key={c.id} className="crumb">
+              <ChevronRight size={12} className="arrow" />
+              {i === crumbs.length - 1
+                ? <span className="pill current">{c.name}</span>
+                : <button type="button" className="pill" onClick={() => goTo(c.id)}>{c.name}</button>}
+            </span>
+          ))}
+        </nav>
+      )}
 
       <div className="workspace-toolbar">
         <label className="doc-search">
           <Search size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or description…" aria-label="Search documents" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, description or text…" aria-label="Search documents" />
         </label>
         <div className="toolbar-end">
+          {inHome && (
+            <>
+              <button type="button" className="sort-btn" onClick={() => { setCreating((c) => !c); setFolderError(''); }} title={currentId ? 'Create a folder inside this one' : 'Create a folder'}>
+                <FolderPlus size={14} /> New folder
+              </button>
+              <span className="type-filter" role="group" aria-label="Show">
+                <button type="button" className={typeFilter === 'all' ? 'active' : ''} onClick={() => setTypeFilter('all')} aria-pressed={typeFilter === 'all'}>All</button>
+                <button type="button" className={typeFilter === 'docs' ? 'active' : ''} onClick={() => setTypeFilter('docs')} aria-pressed={typeFilter === 'docs'}><FileText size={13} /> Documents</button>
+                <button type="button" className={typeFilter === 'folders' ? 'active' : ''} onClick={() => setTypeFilter('folders')} aria-pressed={typeFilter === 'folders'}><Folder size={13} /> Folders</button>
+              </span>
+            </>
+          )}
           <button type="button" className="sort-btn" onClick={nextSort} disabled={view === 'recent'} title="Click to change the sort order">
             <ListFilter size={14} /> {view === 'recent' ? 'Last modified' : sortLabel}<ChevronDown size={13} />
           </button>
@@ -159,26 +393,78 @@ export default function Workspace({ view, docs, trash, onNew, actions }) {
         </div>
       </div>
 
+      {inHome && creating && (
+        <div className="new-folder-row">
+          <FolderPlus size={15} />
+          <input
+            autoFocus
+            type="text"
+            value={newName}
+            maxLength={200}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') createFolder();
+              if (e.key === 'Escape') { setCreating(false); setNewName(''); setFolderError(''); }
+            }}
+            placeholder={currentId ? `New folder inside “${crumbs[crumbs.length - 1]?.name || ''}”` : 'New folder name'}
+            aria-label="New folder name"
+            disabled={busy}
+          />
+          <button type="button" className="primary-btn" onClick={createFolder} disabled={busy || !newName.trim()}>{busy ? 'Creating…' : 'Create'}</button>
+          <button type="button" className="secondary-btn" onClick={() => { setCreating(false); setNewName(''); setFolderError(''); }}>Cancel</button>
+          {folderError && <span className="field-error" role="alert">{folderError}</span>}
+        </div>
+      )}
+
       <div className="docs-section-head">
-        <span>{source ? `${list.length} ${list.length === 1 ? 'document' : 'documents'}` : 'Loading…'}</span>
+        <span>{countText}</span>
         <span>{inTrash ? 'Newest first' : `Sorted by ${(view === 'recent' ? 'Last modified' : sortLabel).toLowerCase()}`}</span>
       </div>
 
-      {source === null ? (
-        <div className="empty-docs"><div className="empty-doc-icon"><Clock3 size={24} /></div><h3>Loading your documents…</h3></div>
-      ) : list.length === 0 ? (
+      {source == null ? (
+        <div className="empty-docs" style={{ textAlign: 'center', padding: '40px' }}>
+          <div className="empty-doc-icon"><Clock3 size={24} /></div>
+          <h3>Loading your documents…</h3>
+          <p style={{ color: 'var(--muted)' }}>Please wait while we load your documents</p>
+        </div>
+      ) : nothing ? (
         <div className="empty-docs">
           <div className="empty-doc-icon"><FileText size={24} /></div>
-          <h3>{query.trim() ? 'Nothing matches that search' : 'No documents here yet'}</h3>
-          <p>{query.trim() ? 'Try a different word, or clear the search box.' : EMPTY[view] || EMPTY.all}</p>
-          {!inTrash && !query.trim() && <button type="button" className="primary-btn" onClick={onNew}><Plus size={15} /> Create document</button>}
+          <h3>{searching ? 'Nothing matches that search' : inHome && currentId ? 'This folder is empty' : 'No documents here yet'}</h3>
+          <p>{emptyText}</p>
+          {!inTrash && !searching && <button type="button" className="primary-btn" onClick={onNew}><Plus size={15} /> Create document</button>}
         </div>
       ) : (
         <div className={layout === 'grid' ? 'document-grid' : 'document-list'}>
-          {list.map((d, i) => (
-            <DocumentCard key={d.id} doc={d} index={i} layout={layout} inTrash={inTrash} menuOpen={menu === d.id} setMenu={setMenu} a={actions} />
+          {foldersShown.map((f) => (
+            <FolderCard
+              key={f.id}
+              folder={f}
+              layout={layout}
+              docCount={docCounts.get(f.id) || 0}
+              subCount={childFolders(folders, f.id).length}
+              path={searching ? folderLabel(folders, f.id) : ''}
+              onOpen={openFolder}
+            />
           ))}
-          {!inTrash && layout === 'grid' && !query.trim() && (
+          {docsShown.map((d) => (
+            <DocumentCard
+              key={d.id}
+              doc={d}
+              layout={layout}
+              inTrash={inTrash}
+              menuOpen={menu === d.id}
+              setMenu={setMenu}
+              a={actions}
+              selected={selected}
+              onSelect={toggleSelect}
+              moveDocToFolder={moveDocToFolder}
+              folderOptions={folderOptions}
+              moveMenuOpen={moveMenu === d.id}
+              setMoveMenu={setMoveMenu}
+            />
+          ))}
+          {!inTrash && layout === 'grid' && !searching && typeFilter !== 'folders' && (
             <button type="button" className="new-document-card" onClick={onNew}>
               <span><Plus size={22} /></span><b>Create a new document</b><small>Start with a blank page or template</small>
             </button>

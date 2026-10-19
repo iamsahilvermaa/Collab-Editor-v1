@@ -70,10 +70,13 @@ export default function App() {
     });
   }, [toast]);
 
-  const guard = useCallback((err) => {
-    if (err.status === 401) logout('Your session expired. Sign in again to continue.');
-    else toast(err.message, 'warn');
-  }, [logout, toast]);
+const guard = useCallback((err) => {
+  if (err.status === 401) logout('Your session expired. Sign in again to continue.');
+  else {
+    console.error('API Error:', err);
+    toast(err.message || 'An error occurred while loading data', 'warn');
+  }
+}, [logout, toast]);
 
   const loadDocs = useCallback(() => api.listDocs().then(setDocs).catch(guard), [guard]);
   const loadTrash = useCallback(() => api.listTrash().then(setTrash).catch(guard), [guard]);
@@ -228,7 +231,16 @@ export default function App() {
     );
   }
 
-  const actions = { open, star, duplicate, restore, purge, share: setShareDoc, details: setDetails, trash: remove };
+  const moveToFolder = async (id, folderId) => {
+    try {
+      await api.moveDoc(id, folderId);
+      toast('Moved', 'ok');
+      setDocs((l) => l && l.map((x) => (x.id === id ? { ...x, folderId } : x)));
+      loadDocs();
+    } catch (err) { guard(err); }
+  };
+
+  const actions = { open, star, duplicate, restore, purge, share: setShareDoc, details: setDetails, trash: remove, moveToFolder };
   const [topTitle] = [view];
 
   return (

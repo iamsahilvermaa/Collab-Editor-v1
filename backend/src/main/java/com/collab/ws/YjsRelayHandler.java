@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -43,14 +46,14 @@ public class YjsRelayHandler extends BinaryWebSocketHandler {
     this.core = new YjsRelayCore(store, bus, copies, limits, Instant::now);
   }
 
-  private java.util.concurrent.ScheduledExecutorService stats;
+  private ScheduledExecutorService stats;
 
   @PostConstruct
   void start() {
     bus.start(UUID.randomUUID().toString(), core::onBus);
     // One log line a minute while both channels run side by side (see docs/YJS-ROLLOUT.md).
     stats =
-        java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
+        Executors.newSingleThreadScheduledExecutor(
             r -> {
               Thread t = new Thread(r, "yjs-stats");
               t.setDaemon(true);
@@ -60,7 +63,7 @@ public class YjsRelayHandler extends BinaryWebSocketHandler {
         () -> log.info("[yjs] {}", core.statsLine()),
         60,
         60,
-        java.util.concurrent.TimeUnit.SECONDS);
+        TimeUnit.SECONDS);
   }
 
   @PreDestroy

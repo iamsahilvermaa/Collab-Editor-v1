@@ -36,7 +36,7 @@ public class Document {
   @Column(name = "deleted_at")
   private Instant deletedAt;
 
-  // Do log ek saath edit karein to Hibernate version se pakad leta hai
+  /** Optimistic locking: catches concurrent edits at the Hibernate version level. */
   @Version private Long version;
 
   @Column(name = "created_at", nullable = false, updatable = false)
@@ -44,6 +44,14 @@ public class Document {
 
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
+
+  /** The user who last changed title, description or content. Null when unknown. */
+  @Column(name = "last_editor_id")
+  private UUID lastEditorId;
+
+  /** Folder the document lives in; null for the root library. */
+  @Column(name = "folder_id")
+  private UUID folderId;
 
   protected Document() {}
 
@@ -119,5 +127,21 @@ public class Document {
 
   public Instant getUpdatedAt() {
     return updatedAt;
+  }
+
+  public UUID getLastEditorId() {
+    return lastEditorId;
+  }
+
+  public void setLastEditorId(UUID lastEditorId) {
+    this.lastEditorId = lastEditorId;
+  }
+
+  public UUID getFolderId() {
+    return folderId;
+  }
+
+  public void setFolderId(UUID folderId) {
+    this.folderId = folderId;
   }
 }

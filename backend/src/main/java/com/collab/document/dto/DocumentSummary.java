@@ -16,9 +16,15 @@ public record DocumentSummary(
     boolean starred,
     Instant createdAt,
     Instant updatedAt,
-    Instant deletedAt) {
+    Instant deletedAt,
+    UUID folderId,
+    UUID lastEditorId,
+    String lastEditorName,
+    String preview) {
 
-  public static DocumentSummary of(Document doc, Access access, String ownerName, boolean starred) {
+  public static DocumentSummary of(
+      Document doc, Access access, String ownerName, boolean starred,
+      UUID lastEditorId, String lastEditorName, String preview) {
     return new DocumentSummary(
         doc.getId(),
         doc.getTitle(),
@@ -29,6 +35,10 @@ public record DocumentSummary(
         starred,
         doc.getCreatedAt(),
         doc.getUpdatedAt(),
-        doc.getDeletedAt());
+        doc.getDeletedAt(),
+        doc.getFolderId(),
+        lastEditorId,
+        lastEditorName,
+        preview);
   }
 }

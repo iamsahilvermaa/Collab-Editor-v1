@@ -18,14 +18,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
-/** Step 7: share/unshare/delete par live WebSocket ko batane wale events. */
+/** Step 7: share/unshare/delete events that the live WebSocket layer listens for. */
 class DocumentServiceEventsTest {
 
   private final DocumentRepository documents = mock(DocumentRepository.class);
   private final DocumentMemberRepository members = mock(DocumentMemberRepository.class);
+  private final FolderRepository folders = mock(FolderRepository.class);
+  private final DocumentLinkRepository links = mock(DocumentLinkRepository.class);
+  private final DocumentCommentRepository comments = mock(DocumentCommentRepository.class);
   private final UserRepository users = mock(UserRepository.class);
   private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-  private final DocumentService service = new DocumentService(documents, members, users, events);
+  private final DocumentService service = new DocumentService(documents, members, folders, links, comments, users, events);
 
   private final UUID ownerId = UUID.randomUUID();
   private final UUID otherId = UUID.randomUUID();

@@ -2,14 +2,23 @@ package com.collab.document;
 
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
+import com.collab.document.dto.CommentRequest;
+import com.collab.document.dto.CommentResponse;
 import com.collab.document.dto.CreateDocumentRequest;
+import com.collab.document.dto.CreateFolderRequest;
+import com.collab.document.dto.DocumentLinkInfo;
+import com.collab.document.dto.DocumentLinkRequest;
 import com.collab.document.dto.DocumentResponse;
 import com.collab.document.dto.DocumentSummary;
+import com.collab.document.dto.FolderResponse;
 import com.collab.document.dto.MemberResponse;
+import com.collab.document.dto.MoveDocumentRequest;
+import com.collab.document.dto.ResolveCommentRequest;
 import com.collab.document.dto.UpdateDocumentRequest;
 import com.collab.user.User;
 import com.collab.user.UserRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -28,16 +37,25 @@ public class DocumentService {
 
   private final DocumentRepository documents;
   private final DocumentMemberRepository members;
+  private final FolderRepository folders;
+  private final DocumentLinkRepository links;
+  private final DocumentCommentRepository comments;
   private final UserRepository users;
   private final ApplicationEventPublisher events;
 
   public DocumentService(
       DocumentRepository documents,
       DocumentMemberRepository members,
+      FolderRepository folders,
+      DocumentLinkRepository links,
+      DocumentCommentRepository comments,
       UserRepository users,
       ApplicationEventPublisher events) {
     this.documents = documents;
     this.members = members;
+    this.folders = folders;
+    this.links = links;
+    this.comments = comments;
     this.users = users;
     this.events = events;
   }
@@ -46,6 +64,7 @@ public class DocumentService {
   public DocumentResponse create(AuthUser user, CreateDocumentRequest request) {
     Document doc = new Document(user.id(), request.title().trim(), request.content());
     doc.setDescription(request.description() == null ? "" : request.description().trim());
+    doc.setLastEditorId(user.id());
     doc = documents.saveAndFlush(doc);
     return DocumentResponse.of(doc, Access.OWNER);
   }
@@ -59,11 +78,41 @@ public class DocumentService {
     return summarize(user, documents.findAccessibleBy(user.id()), sharedRoles);
   }
 
+  /**
+   * Search the documents the caller can open by title, description or the visible text of the
+   * page (HTML tags are not searched). Done here rather than with SQL LIKE so that markup and
+   * entities such as {@code &amp;} cannot cause false or missed matches.
+   */
+  @Transactional(readOnly = true)
+  public List<DocumentSummary> search(AuthUser user, String q) {
+    String needle = TextPreview.normalize(q);
+    if (needle.isEmpty()) {
+      return list(user);
+    }
+    Map<UUID, MemberRole> sharedRoles = new HashMap<>();
+    for (DocumentMember m : members.findByUserId(user.id())) {
+      sharedRoles.put(m.getDocumentId(), m.getRole());
+    }
+    List<Document> hits =
+        documents.findAccessibleBy(user.id()).stream()
+            .filter(d -> matchesSearch(d, needle))
+            .toList();
+    return summarize(user, hits, sharedRoles);
+  }
+
+  private static boolean matchesSearch(Document d, String needle) {
+    return TextPreview.normalize(d.getTitle()).contains(needle)
+        || TextPreview.normalize(d.getDescription()).contains(needle)
+        || TextPreview.contains(d.getContent(), needle);
+  }
+
   /** The caller's own trashed documents (only owners can trash, so only owners see them). */
   @Transactional(readOnly = true)
   public List<DocumentSummary> listTrash(AuthUser user) {
     return summarize(user, documents.findTrashedOwnedBy(user.id()), Map.of());
   }
+
+  private static final int PREVIEW_CHARS = 220;
 
   private List<DocumentSummary> summarize(
       AuthUser user, List<Document> docs, Map<UUID, MemberRole> sharedRoles) {
@@ -72,6 +121,14 @@ public class DocumentService {
     users
         .findAllById(docs.stream().map(Document::getOwnerId).distinct().toList())
         .forEach(u -> ownerNames.put(u.getId(), displayName(u)));
+    // Last editors
+    Map<UUID, String> lastEditorNames = new HashMap<>();
+    Set<UUID> lastEditorIds = new HashSet<>();
+    docs.forEach(d -> {
+      if (d.getLastEditorId() != null) lastEditorIds.add(d.getLastEditorId());
+    });
+    users.findAllById(new ArrayList<>(lastEditorIds)).forEach(
+        u -> lastEditorNames.put(u.getId(), displayName(u)));
     return docs.stream()
         .map(
             doc -> {
@@ -80,7 +137,9 @@ public class DocumentService {
                       ? Access.OWNER
                       : toAccess(sharedRoles.get(doc.getId()));
               return DocumentSummary.of(
-                  doc, access, ownerNames.get(doc.getOwnerId()), starred.contains(doc.getId()));
+                  doc, access, ownerNames.get(doc.getOwnerId()), starred.contains(doc.getId()),
+                  doc.getLastEditorId(), lastEditorNames.get(doc.getLastEditorId()),
+                  TextPreview.preview(doc.getContent(), PREVIEW_CHARS));
             })
         .toList();
   }
@@ -107,14 +166,21 @@ public class DocumentService {
       throw new VersionConflictException();
     }
     String oldTitle = doc.getTitle();
-    if (request.title() != null) {
+    boolean changed = false;
+    if (request.title() != null && !request.title().trim().equals(doc.getTitle())) {
       doc.setTitle(request.title().trim());
+      changed = true;
     }
-    if (request.content() != null) {
+    if (request.content() != null && !request.content().equals(doc.getContent())) {
       doc.setContent(request.content());
+      changed = true;
     }
-    if (request.description() != null) {
+    if (request.description() != null && !request.description().trim().equals(doc.getDescription())) {
       doc.setDescription(request.description().trim());
+      changed = true;
+    }
+    if (changed) {
+      doc.setLastEditorId(user.id());
     }
     try {
       doc = documents.saveAndFlush(doc);
@@ -122,7 +188,7 @@ public class DocumentService {
       throw new VersionConflictException();
     }
     if (!java.util.Objects.equals(oldTitle, doc.getTitle())) {
-      events.publishEvent(new DocumentRenamedEvent(documentId, doc.getTitle())); // live titles
+      events.publishEvent(new DocumentRenamedEvent(documentId, doc.getTitle()));
     }
     return DocumentResponse.of(doc, held.access());
   }
@@ -170,6 +236,167 @@ public class DocumentService {
     Document copy = new Document(user.id(), title, src.getContent());
     copy.setDescription(src.getDescription());
     return DocumentResponse.of(documents.saveAndFlush(copy), Access.OWNER);
+  }
+
+  /** All of the user's folders at every level; the UI builds the tree from {@code parentId}. */
+  @Transactional(readOnly = true)
+  public List<Folder> listFolders(AuthUser user) {
+    return folders.findByOwner(user.id());
+  }
+
+  /** List child folders of a given folder. */
+  @Transactional(readOnly = true)
+  public List<Folder> listChildFolders(AuthUser user, UUID parentId) {
+    return folders.findChildren(parentId, user.id());
+  }
+
+  /** Create a folder inside an optional parent folder. */
+  @Transactional
+  public Folder createFolder(AuthUser user, UUID parentId, String name) {
+    String trimmed = name == null ? "" : name.trim();
+    if (trimmed.isBlank()) {
+      throw new IllegalArgumentException("Folder needs a name");
+    }
+    if (trimmed.length() > 200) {
+      trimmed = trimmed.substring(0, 200);
+    }
+    if (parentId != null) {
+      folders.findByIdAndOwnerId(parentId, user.id()).orElseThrow(DocumentNotFoundException::new);
+    }
+    Folder folder = new Folder(user.id(), parentId, trimmed);
+    return folders.saveAndFlush(folder);
+  }
+
+  /** Move a document into (or out of, when folderId is null) a folder. Only the owner may move. */
+  @Transactional
+  public void moveDocument(AuthUser user, UUID documentId, UUID folderId) {
+    Held held = requireAccess(user, documentId);
+    requireOwner(held, "Only the owner can move this document");
+    if (folderId != null) {
+      folders.findByIdAndOwnerId(folderId, user.id()).orElseThrow(DocumentNotFoundException::new);
+    }
+    held.doc().setFolderId(folderId);
+    documents.saveAndFlush(held.doc());
+  }
+
+  /** Create a shareable link for a document (owner only). Returns the public token. */
+  @Transactional
+  public String createLink(AuthUser user, UUID documentId, Instant expiresAt) {
+    Held held = requireAccess(user, documentId);
+    requireOwner(held, "Only the owner can create a share link");
+    String token = java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 32);
+    DocumentLink link = new DocumentLink(documentId, token, expiresAt, user.id());
+    links.saveAndFlush(link);
+    return token;
+  }
+
+  /** List all links for a document (owner only). */
+  @Transactional(readOnly = true)
+  public List<DocumentLinkInfo> listLinks(AuthUser user, UUID documentId) {
+    requireAccess(user, documentId);
+    return links.findByDocumentId(documentId).stream()
+        .map(l -> new DocumentLinkInfo(l.getId(), l.getToken(), l.getExpiresAt(), l.getCreatedAt(), l.isExpired()))
+        .toList();
+  }
+
+  /** Revoke a share link (owner only). */
+  @Transactional
+  public void revokeLink(AuthUser user, UUID documentId, UUID linkId) {
+    Held held = requireAccess(user, documentId);
+    requireOwner(held, "Only the owner can revoke a share link");
+    DocumentLink link = links.findById(linkId)
+        .orElseThrow(() -> new DocumentNotFoundException("Link not found"));
+    if (!link.getDocumentId().equals(documentId)) {
+      throw new DocumentNotFoundException("Link not found");
+    }
+    links.delete(link);
+  }
+
+  /** Resolve a public link token to document access (VIEWER). Returns null if invalid/expired. */
+  @Transactional(readOnly = true)
+  public UUID resolveLink(String token) {
+    DocumentLink link = links.findByToken(token).orElse(null);
+    if (link == null || link.isExpired()) return null;
+    return link.getDocumentId();
+  }
+
+  /** Add a comment (or reply) to a document. Caller must have access. */
+  @Transactional
+  public CommentResponse addComment(AuthUser user, UUID documentId, CommentRequest request) {
+    requireAccess(user, documentId);
+    DocumentComment c = new DocumentComment(documentId, request.parentId(), user.id(), request.text());
+    c = comments.saveAndFlush(c);
+    String authorName = users.findById(user.id()).map(u -> u.getDisplayName()).orElse(user.email());
+    return toCommentResponse(c, authorName);
+  }
+
+  /** Edit a comment (author only). */
+  @Transactional
+  public CommentResponse editComment(AuthUser user, UUID documentId, UUID commentId, String text) {
+    requireAccess(user, documentId);
+    DocumentComment c = comments.findById(commentId)
+        .orElseThrow(() -> new DocumentNotFoundException("Comment not found"));
+    if (!c.getDocumentId().equals(documentId)) {
+      throw new DocumentNotFoundException("Comment not found");
+    }
+    if (!c.getAuthorId().equals(user.id())) {
+      throw new DocumentAccessDeniedException("Only the author can edit this comment");
+    }
+    c.setText(text);
+    String authorName = users.findById(user.id()).map(u -> u.getDisplayName()).orElse(user.email());
+    return toCommentResponse(comments.saveAndFlush(c), authorName);
+  }
+
+  /** Delete a comment (author only). Replies are cascade-deleted. */
+  @Transactional
+  public void deleteComment(AuthUser user, UUID documentId, UUID commentId) {
+    requireAccess(user, documentId);
+    DocumentComment c = comments.findById(commentId)
+        .orElseThrow(() -> new DocumentNotFoundException("Comment not found"));
+    if (!c.getDocumentId().equals(documentId)) {
+      throw new DocumentNotFoundException("Comment not found");
+    }
+    if (!c.getAuthorId().equals(user.id())) {
+      throw new DocumentAccessDeniedException("Only the author can delete this comment");
+    }
+    comments.delete(c);
+  }
+
+  /** Resolve or reopen a comment (author or owner). */
+  @Transactional
+  public CommentResponse resolveComment(AuthUser user, UUID documentId, UUID commentId, boolean resolved) {
+    requireAccess(user, documentId);
+    DocumentComment c = comments.findById(commentId)
+        .orElseThrow(() -> new DocumentNotFoundException("Comment not found"));
+    if (!c.getDocumentId().equals(documentId)) {
+      throw new DocumentNotFoundException("Comment not found");
+    }
+    if (!c.getAuthorId().equals(user.id()) && !requireAccess(user, documentId).access().canManage()) {
+      throw new DocumentAccessDeniedException("Only the author or owner can resolve this comment");
+    }
+    c.setResolved(resolved);
+    String authorName = users.findById(c.getAuthorId()).map(u -> u.getDisplayName()).orElse(c.getAuthorId().toString());
+    return toCommentResponse(comments.saveAndFlush(c), authorName);
+  }
+
+  /** List comments for a document (top-level + replies), caller must have access. */
+  @Transactional(readOnly = true)
+  public List<CommentResponse> listComments(AuthUser user, UUID documentId) {
+    requireAccess(user, documentId);
+    Map<UUID, String> authorNames = new HashMap<>();
+    List<DocumentComment> topLevel = comments.findTopLevelByDocument(documentId);
+    Set<UUID> authorIds = new HashSet<>();
+    topLevel.forEach(c -> { authorIds.add(c.getAuthorId()); comments.findReplies(c.getId()).forEach(r -> authorIds.add(r.getAuthorId())); });
+    users.findAllById(new java.util.ArrayList<>(authorIds)).forEach(u -> authorNames.put(u.getId(), u.getDisplayName()));
+    return topLevel.stream()
+        .map(c -> toCommentResponse(c, authorNames.get(c.getAuthorId())))
+        .toList();
+  }
+
+  private CommentResponse toCommentResponse(DocumentComment c, String authorName) {
+    return new CommentResponse(
+        c.getId(), c.getDocumentId(), c.getParentId(), c.getAuthorId(),
+        authorName, c.getText(), c.isResolved(), c.getCreatedAt(), c.getUpdatedAt());
   }
 
   /** Star is personal to the caller; any user who can open the document may star it. */
@@ -293,6 +520,10 @@ public class DocumentService {
   }
 
   private static Access toAccess(MemberRole role) {
-    return role == MemberRole.EDITOR ? Access.EDITOR : Access.VIEWER;
+    return switch (role) {
+      case EDITOR -> Access.EDITOR;
+      case COMMENTER -> Access.VIEWER; // commenters can read but not edit
+      case VIEWER -> Access.VIEWER;
+    };
   }
 }
