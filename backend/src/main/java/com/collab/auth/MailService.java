@@ -14,8 +14,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
 /**
- * Sends email. If SMTP is configured (SPRING_MAIL_HOST...), a real email is sent; otherwise the
- * link is only printed to the server log (local testing only).
+ * Sends email through configured SMTP. Missing SMTP is a delivery failure; no tokens are logged.
  *
  * <p>Step 3: earlier email failed silently. Now (1) an empty SMTP host is treated as "not set", (2)
  * on failure a {@link MailDeliveryException} is thrown and the user gets a clear message, (3) at
@@ -48,7 +47,12 @@ public class MailService {
       return false;
     }
     if (mailSender instanceof JavaMailSenderImpl impl) {
-      return impl.getHost() != null && !impl.getHost().isBlank();
+      return impl.getHost() != null
+          && !impl.getHost().isBlank()
+          && impl.getUsername() != null
+          && !impl.getUsername().isBlank()
+          && impl.getPassword() != null
+          && !impl.getPassword().isBlank();
     }
     return true;
   }
@@ -58,8 +62,7 @@ public class MailService {
   public void checkAtStartup() {
     if (!isConfigured()) {
       log.warn(
-          "[mail] SMTP not set (SPRING_MAIL_HOST empty). Verification email will NOT be sent;"
-              + " only the link appears in the log. For real email see docs/ACCOUNT-SECURITY.md.");
+          "[mail] SMTP host or credentials not set; account verification and recovery delivery are unavailable.");
       return;
     }
     if (sender.getIfAvailable() instanceof JavaMailSenderImpl impl) {
@@ -72,35 +75,55 @@ public class MailService {
                 + " Password (no spaces) and 2-Step Verification, port 587.",
             impl.getHost(),
             impl.getPort(),
-            e.getMessage());
+            e.getClass().getSimpleName());
       }
     }
   }
 
   public void sendVerification(String to, String link) {
-    if (!isConfigured()) {
-      log.info("[mail] SMTP not set. Verification link for {}: {}", to, link);
-      return;
-    }
-    JavaMailSender mailSender = sender.getObject();
+    send(
+        to,
+        "CoDocs: verify your email",
+        "Open this link to verify your email and choose your password:\n\n"
+            + link
+            + "\n\nIf you did not request this, ignore this email.");
+  }
+
+  public void sendRecoveryCode(String to, String code) {
+    send(
+        to,
+        "CoDocs: confirm recovery email",
+        "Paste this one-time code into your signed-in CoDocs recovery settings (valid 15 minutes):\n\n"
+            + code
+            + "\n\nIf you did not request this, ignore it.");
+  }
+
+  public void sendEmailReminder(String to, String accountEmail) {
+    send(
+        to,
+        "CoDocs: your account email",
+        "The sign-in email linked to this verified recovery address is:\n\n"
+            + accountEmail
+            + "\n\nNo password or login token has been sent.");
+  }
+
+  private void send(String to, String subject, String text) {
+    if (!isConfigured()) throw new MailDeliveryException("SMTP is not configured", null);
     try {
+      JavaMailSender mailSender = sender.getObject();
       MimeMessage message = mailSender.createMimeMessage();
       MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
-      helper.setFrom(from, "Collab Editor");
+      helper.setFrom(from, "CoDocs");
       helper.setTo(to);
-      helper.setSubject("Collab Editor: verify your email");
-      helper.setText(
-          "Welcome to Collab Editor!\n\nOpen this link to activate your account (valid 24 hours):\n\n"
-              + link
-              + "\n\nIf you did not do this, ignore this email.",
-          false);
+      helper.setSubject(subject);
+      helper.setText(text, false);
       mailSender.send(message);
-      log.info("[mail] verification email sent: {}", to);
+      log.info("[mail] message accepted by SMTP");
     } catch (MailException
         | jakarta.mail.MessagingException
         | java.io.UnsupportedEncodingException e) {
-      log.error("[mail] email not sent ({}): {}", to, e.getMessage());
-      throw new MailDeliveryException("Verification email could not be sent", e);
+      log.warn("[mail] delivery failed: {}", e.getClass().getSimpleName());
+      throw new MailDeliveryException("Email could not be sent", e);
     }
   }
 }

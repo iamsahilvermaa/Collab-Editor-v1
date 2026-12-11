@@ -2,12 +2,14 @@
 // They are normal Tiptap nodes, so they are shared live through Yjs and survive in the HTML copy.
 import { Node } from '@tiptap/core';
 import { citationLabel } from './notes.js';
+import { cleanSection, sectionLabel } from './pageSetup.js';
 
 const attr = (htmlName) => ({ default: '', rendered: false, parseHTML: (el) => el.getAttribute(htmlName) || '' });
 const clip = (v, n) => String(v ?? '').slice(0, n);
 
 // A hard break: the next text starts on a new printed page. A "section" break is a page break that is
-// labelled differently (this editor is one flowing page; sections do not change margins or columns).
+// labelled differently, and it can set columns, orientation and margins for the text after it (see
+// pageSetup.js). Those take effect when printing or saving as PDF.
 export const PageBreak = Node.create({
   name: 'pageBreak',
   group: 'block',
@@ -15,12 +17,31 @@ export const PageBreak = Node.create({
   selectable: true,
   draggable: true,
   addAttributes() {
-    return { kind: { default: 'page', rendered: false, parseHTML: (el) => (el.getAttribute('data-page-break') === 'section' ? 'section' : 'page') } };
+    return {
+      kind: { default: 'page', rendered: false, parseHTML: (el) => (el.getAttribute('data-page-break') === 'section' ? 'section' : 'page') },
+      columns: { default: 0, rendered: false, parseHTML: (el) => cleanSection({ columns: el.getAttribute('data-columns') }).columns },
+      orientation: { default: '', rendered: false, parseHTML: (el) => cleanSection({ orientation: el.getAttribute('data-orientation') }).orientation },
+      margins: { default: '', rendered: false, parseHTML: (el) => cleanSection({ margins: el.getAttribute('data-margins') }).margins },
+    };
   },
   parseHTML() { return [{ tag: 'hr[data-page-break]', priority: 1000 }]; },
-  renderHTML({ node }) { return ['hr', { 'data-page-break': node.attrs.kind === 'section' ? 'section' : 'page' }]; },
+  renderHTML({ node }) {
+    if (node.attrs.kind !== 'section') return ['hr', { 'data-page-break': 'page' }];
+    const sec = cleanSection(node.attrs);
+    const attrs = { 'data-page-break': 'section', 'data-label': sectionLabel(sec) };
+    if (sec.columns) attrs['data-columns'] = String(sec.columns);
+    if (sec.orientation) attrs['data-orientation'] = sec.orientation;
+    if (sec.margins) attrs['data-margins'] = sec.margins;
+    return ['hr', attrs];
+  },
   addCommands() {
-    return { insertPageBreak: (kind = 'page') => ({ commands }) => commands.insertContent({ type: 'pageBreak', attrs: { kind } }) };
+    return {
+      insertPageBreak: (kind = 'page', layout = {}) => ({ commands }) => commands.insertContent({
+        type: 'pageBreak',
+        attrs: kind === 'section' ? { kind, ...cleanSection(layout) } : { kind },
+      }),
+      setSectionLayout: (layout) => ({ commands }) => commands.updateAttributes('pageBreak', cleanSection(layout)),
+    };
   },
 });
 
@@ -39,6 +60,88 @@ export const Footnote = Node.create({
     return { insertFootnote: (text) => ({ commands }) => commands.insertContent({ type: 'footnote', attrs: { text: clip(text, 1000) } }) };
   },
 });
+
+// A note whose marker appears in the text but whose body is listed at the end of the document,
+// rather than under the page like a footnote.
+export const Endnote = Node.create({
+  name: 'endnote',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() { return { text: attr('data-endnote') }; },
+  parseHTML() { return [{ tag: 'sup[data-endnote]', priority: 1000 }]; },
+  renderHTML({ node }) { return ['sup', { 'data-endnote': node.attrs.text, title: node.attrs.text }]; },
+  addCommands() {
+    return { insertEndnote: (text) => ({ commands }) => commands.insertContent({ type: 'endnote', attrs: { text: clip(text, 1000) } }) };
+  },
+});
+
+// A mathematical expression stored as LaTeX. Rendered as the LaTeX source on screen (no math library
+// is bundled) and preserved verbatim in printouts and the HTML copy.
+export const Equation = Node.create({
+  name: 'equation',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() { return { latex: attr('data-equation') }; },
+  parseHTML() { return [{ tag: 'span[data-equation]', priority: 1000 }]; },
+  renderHTML({ node }) {
+    const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return ['span', { 'data-equation': node.attrs.latex, class: 'equation', title: node.attrs.latex }, esc(node.attrs.latex)];
+  },
+  addCommands() {
+    return { insertEquation: (latex) => ({ commands }) => commands.insertContent({ type: 'equation', attrs: { latex: clip(latex, 2000) } }) };
+  },
+});
+
+// A file attached to the document and stored inline as a data URL, shown as a downloadable chip.
+export const Attachment = Node.create({
+  name: 'attachment',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() {
+    return {
+      name: attr('data-attach-name'),
+      size: attr('data-attach-size'),
+      type: attr('data-attach-type'),
+      src: attr('data-attach-src'),
+    };
+  },
+  parseHTML() { return [{ tag: 'a[data-attachment]', priority: 1000 }]; },
+  renderHTML({ node }) {
+    const { name, size, type, src } = node.attrs;
+    const label = `${esc(name)} ${size ? `(${formatSize(size)})` : ''}`;
+    return ['a', { 'data-attachment': '1', href: src, download: name, class: 'attachment', title: name }, label];
+  },
+  addCommands() {
+    return {
+      insertAttachment: (a) => ({ commands }) => commands.insertContent({
+        type: 'attachment',
+        attrs: {
+          name: clip(a.name, 200),
+          size: String(a.size ?? ''),
+          type: clip(a.type ?? '', 60),
+          src: a.src,
+        },
+      }),
+    };
+  },
+});
+
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const formatSize = (b) => {
+  const n = Number(b);
+  if (!Number.isFinite(n) || n < 0) return '';
+  const u = ['B', 'KB', 'MB', 'GB'];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return i === 0 ? `${v} ${u[i]}` : `${v.toFixed(1)} ${u[i]}`;
+};
 
 // "(Smith, 2020)" in the text; the full source is kept in the node so the reference list can be built.
 export const Citation = Node.create({
@@ -65,4 +168,27 @@ export const Citation = Node.create({
   },
 });
 
-export const PAGE_EXTENSIONS = [PageBreak, Footnote, Citation];
+// A bookmark: a named anchor in the text that can be linked to.
+export const Bookmark = Node.create({
+  name: 'bookmark',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: true,
+  addAttributes() { return { name: attr('data-bookmark') }; },
+  parseHTML() { return [{ tag: 'a[data-bookmark]', priority: 1000 }]; },
+  renderHTML({ node }) {
+    const { name } = node.attrs;
+    return ['a', { id: name, 'data-bookmark': name }]; // Empty anchor - invisible when rendered
+  },
+  addCommands() {
+    return {
+      insertBookmark: (name) => ({ commands }) => commands.insertContent({
+        type: 'bookmark',
+        attrs: { name: name.trim() },
+      }),
+    };
+  },
+});
+
+export const PAGE_EXTENSIONS = [PageBreak, Footnote, Endnote, Equation, Attachment, Citation, Bookmark];

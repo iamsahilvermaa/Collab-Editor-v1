@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, CircleHelp, Clock3, FolderOpen, Home, PanelLeftClose, PanelLeftOpen, Plus, Star, Trash2, Users } from 'lucide-react';
 import Avatar from './Avatar.jsx';
-import { Logout } from './Icons.jsx';
+import { Logout, Pencil } from './Icons.jsx';
 
 // Navigation only: which slice of the document list the workspace page shows.
-// The ids are the same ones docs/listing.js understands (all, recent, starred, mine, shared, trash).
+// The ids are the same ones docs/listing.js understands (all, recent, modified, starred, mine, shared, trash).
 const MAIN = [['all', 'Home', Home], ['recent', 'Recent', Clock3], ['starred', 'Starred', Star]];
-const MORE = [['mine', 'Owned by me', FolderOpen], ['shared', 'Shared with me', Users]];
+const MORE = [['modified', 'Modified', Pencil], ['mine', 'Owned by me', FolderOpen], ['shared', 'Shared with me', Users]];
 
 function Item({ icon: Icon, label, active, onClick }) {
   return (

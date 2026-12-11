@@ -7,6 +7,7 @@ const TABS = [
   { id: 'profile', label: 'Profile' },
   { id: 'password', label: 'Password' },
   { id: 'security', label: 'Security' },
+  { id: 'recovery', label: 'Recovery' },
 ];
 
 export default function ProfileModal({ me, onClose, onUpdated, toast }) {
@@ -21,6 +22,7 @@ export default function ProfileModal({ me, onClose, onUpdated, toast }) {
       {tab === 'profile' && <ProfileTab me={me} onUpdated={onUpdated} toast={toast} />}
       {tab === 'password' && <PasswordTab toast={toast} />}
       {tab === 'security' && <SecurityTab me={me} onUpdated={onUpdated} toast={toast} />}
+      {tab === 'recovery' && <RecoveryTab me={me} onUpdated={onUpdated} toast={toast} />}
     </Modal>
   );
 }
@@ -195,4 +197,42 @@ function SecurityTab({ me, onUpdated, toast }) {
       <button className="primary-btn" onClick={start} disabled={busy}>{busy ? 'One moment…' : 'Set up two-step verification'}</button>
     </div>
   );
+}
+
+function RecoveryTab({ me, onUpdated, toast }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [token, setToken] = useState('');
+  const [pending, setPending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const send = async e => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { await api.startRecoveryEmail(email.trim(), password, code.trim()); setPending(true); setPassword(''); setCode(''); toast('Check your recovery mailbox for a confirmation code.', 'ok'); }
+    catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+  const confirm = async e => {
+    e.preventDefault(); setBusy(true); setError('');
+    try { onUpdated(await api.confirmRecoveryEmail(token.trim())); setPending(false); setToken(''); setEmail(''); toast('Recovery email verified.', 'ok'); }
+    catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+  return <div className="stack">
+    <p className="muted">A verified secondary address lets you recover your sign-in email. It does not reset your password or bypass two-step verification.</p>
+    <label>Current recovery email<div className="readonly-field">{me.recoveryEmail || 'Not set'}</div></label>
+    {!pending ? <form className="stack" onSubmit={send}>
+      <label>Secondary email<input type="email" required maxLength={255} value={email} onChange={e => setEmail(e.target.value)} /></label>
+      <label>Current password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+      {me.totpEnabled && <label>Two-step code<input required autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} /></label>}
+      <button className="primary-btn" disabled={busy}>{busy ? 'Sending…' : 'Send confirmation code'}</button>
+    </form> : <form className="stack" onSubmit={confirm}>
+      <p>Copy the one-time code from {email} and paste it below.</p>
+      <label>Confirmation code<input required maxLength={128} value={token} onChange={e => setToken(e.target.value)} /></label>
+      <button className="primary-btn" disabled={busy}>{busy ? 'Verifying…' : 'Verify recovery email'}</button>
+      <button type="button" className="secondary-btn" onClick={() => { setPending(false); setToken(''); setError(''); }}>Change email / resend code</button>
+    </form>}
+    {error && <p className="error" role="alert">{error}</p>}
+  </div>;
 }

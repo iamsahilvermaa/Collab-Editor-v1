@@ -1,5 +1,5 @@
 import { useEffect, useReducer } from 'react';
-import { collectNotes } from './notes.js';
+import { collectNotes, collectEndnotes } from './notes.js';
 import { previewBand } from './pageSetup.js';
 
 // The notes under the page, numbered like the marks in the text. Edit one here; the mark in the text
@@ -14,26 +14,45 @@ export default function NotesPanel({ editor, readOnly }) {
   }, [editor]);
   if (!editor) return null;
   const notes = collectNotes(editor.state.doc);
-  if (!notes.length) return null;
+  const endnotes = collectEndnotes(editor.state.doc);
+  if (!notes.length && !endnotes.length) return null;
 
-  const save = (pos, value) => {
+  const save = (pos, value, type) => {
     const node = editor.state.doc.nodeAt(pos);
-    if (!node || node.type.name !== 'footnote' || node.attrs.text === value) return;
+    if (!node || node.type.name !== type || node.attrs.text === value) return;
     editor.view.dispatch(editor.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, text: value.slice(0, 1000) }));
   };
 
   return (
     <section className="notes-panel" aria-label="Notes">
-      <h2>Notes</h2>
-      <ol>
-        {notes.map((n) => (
-          <li key={`${n.pos}-${n.text}`}>
-            {readOnly
-              ? <span>{n.text || '(empty note)'}</span>
-              : <input aria-label="Note text" defaultValue={n.text} maxLength={1000} placeholder="Write the note…" onBlur={(e) => save(n.pos, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />}
-          </li>
-        ))}
-      </ol>
+      {notes.length && (
+        <>
+          <h2>Footnotes</h2>
+          <ol>
+            {notes.map((n) => (
+              <li key={`${n.pos}-${n.text}`}>
+                {readOnly
+                  ? <span>{n.text || '(empty note)'}</span>
+                  : <input aria-label="Footnote text" defaultValue={n.text} maxLength={1000} placeholder="Write the footnote…" onBlur={(e) => save(n.pos, e.target.value, 'footnote')} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {endnotes.length && (
+        <>
+          <h2>Endnotes</h2>
+          <ol>
+            {endnotes.map((n) => (
+              <li key={`${n.pos}-${n.text}`}>
+                {readOnly
+                  ? <span>{n.text || '(empty note)'}</span>
+                  : <input aria-label="Endnote text" defaultValue={n.text} maxLength={1000} placeholder="Write the endnote…" onBlur={(e) => save(n.pos, e.target.value, 'endnote')} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </section>
   );
 }

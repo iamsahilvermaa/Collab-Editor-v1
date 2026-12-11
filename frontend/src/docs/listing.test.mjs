@@ -1,6 +1,6 @@
 // Run: node src/docs/listing.test.mjs
 import assert from 'node:assert/strict';
-import { normalizeDoc, sortDocs, visibleDocs, fmtWhen, docMatches, childFolders, folderPath, folderLabel } from './listing.js';
+import { normalizeDoc, sortDocs, visibleDocs, fmtWhen, docMatches, childFolders, folderPath, folderLabel, descendantIds } from './listing.js';
 
 const docs = [
   { id: 'a', title: 'Budget', description: 'Q3 numbers', role: 'OWNER', ownerName: 'Zed', starred: true, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-03-01T00:00:00Z' },
@@ -58,4 +58,37 @@ assert.deepEqual(folderPath(tree, null), []);
 assert.deepEqual(folderPath(tree, 'missing'), []);
 const loop = [{ id: 'a', name: 'A', parentId: 'b' }, { id: 'b', name: 'B', parentId: 'a' }];
 assert.equal(folderPath(loop, 'a').length, 2);                                 // a cycle must not hang
+
+// descendantIds tests
+const deepTree = [
+  { id: 'f1', name: 'Work', parentId: null },
+  { id: 'f2', name: 'archive', parentId: 'f1' },
+  { id: 'f3', name: '2026', parentId: 'f2' },
+  { id: 'f4', name: 'Personal' },
+  { id: 'f5', name: 'Projects', parentId: null },
+  { id: 'f6', name: 'Alpha', parentId: 'f5' },
+  { id: 'f7', name: 'Beta', parentId: 'f5' },
+  { id: 'f8', name: 'Test', parentId: 'f6' },
+];
+assert.deepEqual(descendantIds(deepTree, null), ['f1', 'f2', 'f3', 'f4', 'f5', 'f6', 'f7', 'f8']); // all folders
+assert.deepEqual(descendantIds(deepTree, 'f1'), ['f2', 'f3']);                                     // Work -> archive -> 2026
+assert.deepEqual(descendantIds(deepTree, 'f2'), ['f3']);                                           // archive -> 2026
+assert.deepEqual(descendantIds(deepTree, 'f3'), []);                                               // 2026 has no children
+assert.deepEqual(descendantIds(deepTree, 'f4'), []);                                               // Personal has no children
+assert.deepEqual(descendantIds(deepTree, 'f5'), ['f6', 'f7', 'f8']);                              // Projects -> Alpha, Beta -> Test
+assert.deepEqual(descendantIds(deepTree, 'f6'), ['f8']);                                           // Alpha -> Test
+assert.deepEqual(descendantIds(deepTree, 'f7'), []);                                               // Beta has no children
+assert.deepEqual(descendantIds(deepTree, 'f8'), []);                                               // Test has no children
+assert.deepEqual(descendantIds(deepTree, 'missing'), []);                                          // unknown folder returns empty
+
+// Modified view and activity sort
+const act = [
+  { id: 'p', title: 'P', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' },                                  // never edited
+  { id: 'q', title: 'Q', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-02-01T00:00:00Z' },                                  // edited
+  { id: 'r', title: 'R', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-15T00:00:00Z', lastActivityAt: '2026-05-01T00:00:00Z' }, // commented on later
+];
+assert.equal(ids(visibleDocs(act, { view: 'modified' })), 'qr');                // only edited documents, newest edit first
+assert.equal(ids(visibleDocs(act, { sort: 'activity' })), 'rqp');               // the comment makes r the most active
+assert.equal(ids(visibleDocs(act.map(({ lastActivityAt, ...d }) => d), { sort: 'activity' })), 'qrp'); // no server value: falls back to the edit time
+
 console.log('listing helpers ok');

@@ -2,6 +2,7 @@ package com.collab.document;
 
 import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
+import com.collab.document.dto.BulkFolderRequest;
 import com.collab.document.dto.CommentRequest;
 import com.collab.document.dto.CommentResponse;
 import com.collab.document.dto.CreateDocumentRequest;
@@ -13,6 +14,8 @@ import com.collab.document.dto.DocumentSummary;
 import com.collab.document.dto.FolderResponse;
 import com.collab.document.dto.MemberResponse;
 import com.collab.document.dto.MoveDocumentRequest;
+import com.collab.document.dto.MoveFolderRequest;
+import com.collab.document.dto.RenameFolderRequest;
 import com.collab.document.dto.ResolveCommentRequest;
 import com.collab.document.dto.UpdateDocumentRequest;
 import jakarta.validation.Valid;
@@ -50,8 +53,12 @@ public class DocumentController {
   }
 
   @GetMapping
-  public List<DocumentSummary> list(@AuthenticationPrincipal AuthUser user) {
-    return service.list(user);
+  public List<DocumentSummary> list(
+      @AuthenticationPrincipal AuthUser user,
+      @RequestParam(required = false) Boolean ownedByMe,
+      @RequestParam(required = false) Boolean sharedWithMe,
+      @RequestParam(required = false) Integer limit) {
+    return service.list(user, ownedByMe, sharedWithMe, limit);
   }
 
   /** Search accessible documents by title, description or content. */
@@ -59,7 +66,7 @@ public class DocumentController {
   public List<DocumentSummary> search(
       @AuthenticationPrincipal AuthUser user,
       @RequestParam(name = "q", defaultValue = "") String q) {
-    if (q == null || q.isBlank()) return service.list(user);
+    if (q == null || q.isBlank()) return service.list(user, null, null, null);
     return service.search(user, q);
   }
 
@@ -147,9 +154,31 @@ public class DocumentController {
   @PostMapping("/folders")
   @ResponseStatus(HttpStatus.CREATED)
   public FolderResponse createFolder(
-      @AuthenticationPrincipal AuthUser user,
-      @Valid @RequestBody CreateFolderRequest request) {
+      @AuthenticationPrincipal AuthUser user, @Valid @RequestBody CreateFolderRequest request) {
     return FolderResponse.of(service.createFolder(user, request.parentId(), request.name()));
+  }
+
+  @PatchMapping("/folders/{folderId}")
+  public FolderResponse renameFolder(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID folderId,
+      @Valid @RequestBody RenameFolderRequest request) {
+    return service.renameFolder(user, folderId, request.name());
+  }
+
+  @PatchMapping("/folders/{folderId}/parent")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void moveFolder(
+      @AuthenticationPrincipal AuthUser user,
+      @PathVariable UUID folderId,
+      @Valid @RequestBody MoveFolderRequest request) {
+    service.moveFolder(user, folderId, request.parentId());
+  }
+
+  @DeleteMapping("/folders/{folderId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void deleteFolder(@AuthenticationPrincipal AuthUser user, @PathVariable UUID folderId) {
+    service.deleteFolder(user, folderId);
   }
 
   @PatchMapping("/{id}/folder")
@@ -173,7 +202,8 @@ public class DocumentController {
   }
 
   @GetMapping("/{id}/links")
-  public List<DocumentLinkInfo> listLinks(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+  public List<DocumentLinkInfo> listLinks(
+      @AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
     return service.listLinks(user, id);
   }
 
@@ -192,7 +222,8 @@ public class DocumentController {
   // ---- comments ----
 
   @GetMapping("/{id}/comments")
-  public List<CommentResponse> listComments(@AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
+  public List<CommentResponse> listComments(
+      @AuthenticationPrincipal AuthUser user, @PathVariable UUID id) {
     return service.listComments(user, id);
   }
 
@@ -228,5 +259,34 @@ public class DocumentController {
       @PathVariable UUID commentId,
       @RequestBody ResolveCommentRequest request) {
     return service.resolveComment(user, id, commentId, request.resolved());
+  }
+
+  // ---- bulk operations ----
+
+  @PostMapping("/bulk/trash")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void bulkTrash(
+      @AuthenticationPrincipal AuthUser user, @RequestBody List<UUID> documentIds) {
+    service.bulkTrash(user, documentIds);
+  }
+
+  @PostMapping("/bulk/restore")
+  public List<DocumentResponse> bulkRestore(
+      @AuthenticationPrincipal AuthUser user, @RequestBody List<UUID> documentIds) {
+    return service.bulkRestore(user, documentIds);
+  }
+
+  @PostMapping("/bulk/delete")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void bulkDeletePermanently(
+      @AuthenticationPrincipal AuthUser user, @RequestBody List<UUID> documentIds) {
+    service.bulkDeletePermanently(user, documentIds);
+  }
+
+  @PostMapping("/bulk/folder")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void bulkMoveToFolder(
+      @AuthenticationPrincipal AuthUser user, @RequestBody BulkFolderRequest request) {
+    service.bulkMoveToFolder(user, request.documentIds(), request.folderId());
   }
 }

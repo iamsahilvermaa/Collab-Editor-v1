@@ -16,7 +16,10 @@ public record DocumentResponse(
     Instant createdAt,
     Instant updatedAt,
     UUID lastEditorId,
-    UUID folderId) {
+    UUID folderId,
+    String style,
+    String theme,
+    String pageBackground) {
 
   public static DocumentResponse of(Document doc, Access access) {
     return new DocumentResponse(
@@ -30,6 +33,9 @@ public record DocumentResponse(
         doc.getCreatedAt(),
         doc.getUpdatedAt(),
         doc.getLastEditorId(),
-        doc.getFolderId());
+        doc.getFolderId(),
+        doc.getStyle(),
+        doc.getTheme(),
+        doc.getPageBackground());
   }
 }

@@ -21,7 +21,14 @@ class DocumentServiceFindAccessTest {
   private final DocumentCommentRepository comments = mock(DocumentCommentRepository.class);
   private final UserRepository users = mock(UserRepository.class);
   private final DocumentService service =
-      new DocumentService(documents, members, folders, links, comments, users, mock(ApplicationEventPublisher.class));
+      new DocumentService(
+          documents,
+          members,
+          folders,
+          links,
+          comments,
+          users,
+          mock(ApplicationEventPublisher.class));
 
   private final UUID ownerId = UUID.randomUUID();
   private final UUID otherId = UUID.randomUUID();

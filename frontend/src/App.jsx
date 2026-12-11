@@ -21,11 +21,15 @@ const readCollapsed = () => {
 };
 
 export default function App() {
+  const [verificationToken, setVerificationToken] = useState(() =>
+    new URLSearchParams(window.location.hash.slice(1)).get('verify') || new URLSearchParams(window.location.search).get('verify'));
   const [token, setTok] = useState(getToken());
   const [theme, setThemeState] = useState(getTheme);
   const [docs, setDocs] = useState(null);
   const [trash, setTrash] = useState(null);
-  const [view, setView] = useState('all'); // all | recent | starred | mine | shared | trash
+  const [folders, setFolders] = useState([]);
+  const [foldersLoaded, setFoldersLoaded] = useState(false);
+  const [view, setView] = useState('all'); // all | recent | modified | starred | mine | shared | trash
   const [details, setDetails] = useState(null); // doc being renamed / described
   const [shareDoc, setShareDoc] = useState(null);
   const [active, setActive] = useState(null); // {id, title, role}
@@ -78,9 +82,22 @@ const guard = useCallback((err) => {
   }
 }, [logout, toast]);
 
-  const loadDocs = useCallback(() => api.listDocs().then(setDocs).catch(guard), [guard]);
+  const loadDocs = useCallback(() => {
+    // Determine options based on current view
+    let options = {};
+    if (view === 'mine') {
+      options.ownedByMe = true;
+    } else if (view === 'shared') {
+      options.sharedWithMe = true;
+    } else if (view === 'recent') {
+      options.limit = 10; // Show recent 10 documents
+    }
+    // For 'all', 'starred', and 'trash' views, no special options needed (trash has its own API call)
+    return api.listDocs(options).then(setDocs).catch(guard);
+  }, [guard, view]);
   const loadTrash = useCallback(() => api.listTrash().then(setTrash).catch(guard), [guard]);
-  const reload = useCallback(() => Promise.all([loadDocs(), loadTrash()]), [loadDocs, loadTrash]);
+  const loadFolders = useCallback(() => api.listFolders().then(setFolders).catch(guard), [guard]);
+  const reload = useCallback(() => Promise.all([loadDocs(), loadTrash(), loadFolders()]), [loadDocs, loadTrash, loadFolders]);
 
   const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role }), []);
 
@@ -91,7 +108,7 @@ const guard = useCallback((err) => {
       const text = (await file.text()).replace(/\r\n?/g, '\n'); // the text box always uses \n
       if (text.includes('\u0000')) throw new Error('Only plain-text files can be imported.');
       const title = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || 'Imported document';
-      const d = await api.createDoc(title, '', text);
+      const d = await api.createDoc(title, '', text, '');
       await loadDocs();
       toast(`Imported ${file.name}`, 'ok');
       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
@@ -108,17 +125,10 @@ const guard = useCallback((err) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
-  // Link from the verification email: ?verify=TOKEN activates the account and signs in.
+  // A verification link opens a password-choice form; no automatic login.
   useEffect(() => {
-    const v = new URLSearchParams(window.location.search).get('verify');
-    if (!v) return;
-    window.history.replaceState({}, '', window.location.pathname);
-    api.verifyEmail(v)
-      .then((res) => {
-        if (res?.token) { setToken(res.token); setTok(res.token); toast('Email verified. Welcome!', 'ok'); }
-      })
-      .catch((e) => toast(e.message || 'That link is invalid or expired.', 'warn'));
-  }, [toast]);
+    if (verificationToken) window.history.replaceState({}, '', window.location.pathname);
+  }, [verificationToken]);
 
   const exit = useCallback((msg) => {
     setActive(null);
@@ -126,9 +136,9 @@ const guard = useCallback((err) => {
     reload();
   }, [toast, reload]);
 
-  const create = async (title, description, content) => {
+  const create = async (title, description, content, templateName) => {
     try {
-      const d = await api.createDoc(title, description, content);
+      const d = await api.createDoc(title, description, content, templateName);
       setNewOpen(false);
       await loadDocs();
       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
@@ -147,6 +157,42 @@ const guard = useCallback((err) => {
 
   const restore = async (d) => {
     try { await api.restoreDoc(d.id); toast('Document restored', 'ok'); reload(); } catch (err) { guard(err); }
+  };
+
+  const bulkTrash = async (ids) => {
+    try {
+      await api.bulkTrash(ids);
+      toast('Moved to trash', 'ok');
+      reload();
+    } catch (err) { guard(err); }
+  };
+
+  const bulkRestore = async (ids) => {
+    try {
+      const restored = await api.bulkRestore(ids);
+      toast('Documents restored', 'ok');
+      await loadDocs();
+      // Open the first restored document if any
+      if (restored.length > 0) {
+        open({ id: restored[0].id, title: restored[0].title, role: restored[0].role });
+      }
+    } catch (err) { guard(err); }
+  };
+
+  const bulkDeletePermanently = async (ids) => {
+    try {
+      await api.bulkDeletePermanently(ids);
+      toast('Documents deleted forever', 'ok');
+      loadTrash();
+    } catch (err) { guard(err); }
+  };
+
+  const bulkMoveToFolder = async (ids, folderId) => {
+    try {
+      await api.bulkMoveToFolder(ids, folderId);
+      toast('Moved to folder', 'ok');
+      reload();
+    } catch (err) { guard(err); }
   };
 
   const purge = async (d) => {
@@ -222,10 +268,10 @@ const guard = useCallback((err) => {
     return () => window.removeEventListener('keydown', onKey, true);
   }, [token]);
 
-  if (!token) {
+  if (!token || verificationToken) {
     return (
       <>
-        <Login onLogin={(t, file) => { pendingImport.current = file || null; setToken(t); setTok(t); }} />
+        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); }} onLogin={(t, file) => { pendingImport.current = file || null; setToken(t); setTok(t); }} />
         <Toasts items={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -240,7 +286,34 @@ const guard = useCallback((err) => {
     } catch (err) { guard(err); }
   };
 
-  const actions = { open, star, duplicate, restore, purge, share: setShareDoc, details: setDetails, trash: remove, moveToFolder };
+  const actions = {
+    open,
+    star,
+    duplicate,
+    restore,
+    purge,
+    share: setShareDoc,
+    details: setDetails,
+    trash: remove,
+    moveToFolder,
+    // Folder methods
+    renameFolder: async (folderId, name) => {
+      await api.renameFolder(folderId, name);
+      await reload();
+    },
+    moveFolder: async (folderId, parentId) => {
+      await api.moveFolder(folderId, parentId);
+      await reload();
+    },
+    deleteFolder: async (folderId) => {
+      await api.deleteFolder(folderId);
+      await reload();
+    },
+    bulkTrash,
+    bulkRestore,
+    bulkDeletePermanently,
+    bulkMoveToFolder,
+  };
   const [topTitle] = [view];
 
   return (
@@ -266,7 +339,7 @@ const guard = useCallback((err) => {
                 </button>
               </div>
             </header>
-            <Workspace view={view} docs={docs} trash={trash} onNew={() => setNewOpen(true)} actions={actions} />
+            <Workspace view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
           </>
         )}
       </main>

@@ -43,10 +43,14 @@ class DocumentVersionControllerTest {
 
   @MockitoBean DocumentVersionService versionService;
   @MockitoBean JwtService jwtService;
+  @MockitoBean com.collab.user.UserRepository users;
 
   @BeforeEach
   void setUp() {
     when(jwtService.parse("good")).thenReturn(Optional.of(USER));
+    var verified = new com.collab.user.User(USER.email(), "Test", "hash");
+    verified.setEmailVerified(true);
+    when(users.findById(USER.id())).thenReturn(Optional.of(verified));
   }
 
   @Test

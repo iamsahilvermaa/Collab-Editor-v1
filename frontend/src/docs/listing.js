@@ -4,6 +4,7 @@
 export const VIEWS = [
   { id: 'all', label: 'All' },
   { id: 'recent', label: 'Recent' },
+  { id: 'modified', label: 'Modified' },
   { id: 'starred', label: 'Starred' },
   { id: 'mine', label: 'Owned by me' },
   { id: 'shared', label: 'Shared with me' },
@@ -15,6 +16,7 @@ export const SORTS = [
   { id: 'created', label: 'Date created' },
   { id: 'name', label: 'Name' },
   { id: 'owner', label: 'Owner' },
+  { id: 'activity', label: 'Activity' },
 ];
 
 const RECENT_COUNT = 10;
@@ -26,7 +28,12 @@ const isOwner = (d) => (d.role || d.access) === 'OWNER';
 /** Server rows use `access`; the UI uses `role`. Normalise once, at the edge. */
 export const normalizeDoc = (d) => ({ ...d, role: d.role || d.access || null });
 
+// Activity: the later of the last edit and the newest comment (the server sends `lastActivityAt`).
+const activityTime = (d) => Math.max(time(d.lastActivityAt), time(d.updatedAt));
+const wasEdited = (d) => time(d.updatedAt) > time(d.createdAt);
+
 const cmp = {
+  activity: (a, b) => activityTime(b) - activityTime(a),
   modified: (a, b) => time(b.updatedAt) - time(a.updatedAt),
   created: (a, b) => time(b.createdAt) - time(a.createdAt),
   name: (a, b) => title(a).localeCompare(title(b)),
@@ -44,6 +51,7 @@ export function visibleDocs(docs, { view = 'all', query = '', sort = 'modified' 
   if (view === 'starred') out = out.filter((d) => d.starred);
   else if (view === 'mine') out = out.filter(isOwner);
   else if (view === 'shared') out = out.filter((d) => !isOwner(d));
+  else if (view === 'modified') out = out.filter(wasEdited);
   if (q) out = out.filter((d) => title(d).includes(q) || (d.description || '').toLowerCase().includes(q));
   if (view === 'recent') return sortDocs(out, 'modified').slice(0, RECENT_COUNT);
   return sortDocs(out, sort);
@@ -93,3 +101,14 @@ export function folderPath(folders, id) {
 
 /** "Projects / 2026 / Reports" */
 export const folderLabel = (folders, id) => folderPath(folders, id).map((f) => f.name).join(' / ');
+
+/** All folder IDs that are descendants of `id` (including nested descendants), sorted by ID. */
+export function descendantIds(folders, id) {
+  const result = [];
+  const children = (folders || []).filter((f) => parentOf(f) === (id || null));
+  for (const child of children) {
+    result.push(child.id);
+    result.push(...descendantIds(folders, child.id));
+  }
+  return result.sort();
+}

@@ -14,7 +14,14 @@ spring:
 
   # Step 3: so the signup request does not hang if SMTP fails
   mail:
+    host: ${SPRING_MAIL_HOST:smtp.gmail.com}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
     properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
       mail.smtp.connectiontimeout: 8000
       mail.smtp.timeout: 8000
       mail.smtp.writetimeout: 8000
@@ -53,8 +60,7 @@ collab:
       max-violations: 100        # awareness frames dropped in a row before the connection is closed
 
   auth:
-    # true = new users must verify their email (SMTP needed, otherwise the link goes to the server log)
-    require-email-verification: ${REQUIRE_EMAIL_VERIFICATION:true}
+    # Verification is mandatory in AuthService; SMTP is required for activation.
     block-disposable-emails: true
     # Step 1: signup only from these domains (leave empty = any domain, with MX check)
     allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}

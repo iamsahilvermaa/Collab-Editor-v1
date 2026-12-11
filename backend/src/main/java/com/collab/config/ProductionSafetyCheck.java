@@ -29,9 +29,10 @@ public class ProductionSafetyCheck {
   public ProductionSafetyCheck(
       @Value("${app.jwt.secret:}") String jwtSecret,
       @Value("${app.ws.allowed-origins:*}") String[] allowedOrigins,
-      @Value("${collab.auth.require-email-verification:true}") boolean requireEmailVerification,
+      @Value("${collab.auth.require-email-verification:true}")
+          boolean ignoredRequireEmailVerification,
       @Value("${spring.mail.host:}") String mailHost) {
-    List<String> problems = problems(jwtSecret, allowedOrigins, requireEmailVerification, mailHost);
+    List<String> problems = problems(jwtSecret, allowedOrigins, true, mailHost);
     if (!problems.isEmpty()) {
       throw new IllegalStateException(
           "Production settings are not correct, so the app will not start:\n - "

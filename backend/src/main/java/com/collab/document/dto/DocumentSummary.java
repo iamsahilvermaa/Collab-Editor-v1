@@ -20,11 +20,18 @@ public record DocumentSummary(
     UUID folderId,
     UUID lastEditorId,
     String lastEditorName,
-    String preview) {
+    String preview,
+    Instant lastActivityAt) {
 
   public static DocumentSummary of(
-      Document doc, Access access, String ownerName, boolean starred,
-      UUID lastEditorId, String lastEditorName, String preview) {
+      Document doc,
+      Access access,
+      String ownerName,
+      boolean starred,
+      UUID lastEditorId,
+      String lastEditorName,
+      String preview,
+      Instant lastActivityAt) {
     return new DocumentSummary(
         doc.getId(),
         doc.getTitle(),
@@ -39,6 +46,7 @@ public record DocumentSummary(
         doc.getFolderId(),
         lastEditorId,
         lastEditorName,
-        preview);
+        preview,
+        lastActivityAt);
   }
 }

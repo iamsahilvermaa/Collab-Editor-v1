@@ -30,7 +30,8 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
              or d.id in (select m.documentId from DocumentMember m where m.userId = :userId))
       order by d.updatedAt desc
       """)
-  List<Document> findAccessibleByFolder(@Param("userId") UUID userId, @Param("folderId") UUID folderId);
+  List<Document> findAccessibleByFolder(
+      @Param("userId") UUID userId, @Param("folderId") UUID folderId);
 
   /** The user's own documents plus documents shared with them that are in the root (no folder). */
   @Query(
@@ -83,8 +84,8 @@ public interface DocumentRepository extends JpaRepository<Document, UUID> {
 
   /** Records who last changed the page (live edits go through {@link #updateContent}). */
   @Modifying
-  @Query(
-      value = "update documents set last_editor_id = :userId where id = :id",
-      nativeQuery = true)
+  @Query(value = "update documents set last_editor_id = :userId where id = :id", nativeQuery = true)
   int touchLastEditor(@Param("id") UUID id, @Param("userId") UUID userId);
+
+  List<Document> findByFolderId(UUID folderId);
 }

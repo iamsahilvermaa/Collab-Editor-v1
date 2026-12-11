@@ -1,6 +1,6 @@
 # Collab Editor: checklist audit (Sections 1-5)
 
-**Totals: 69 done, 15 partial, 19 missing, out of 103 line items.**
+**Sections 1 and 2 were re-audited against the current source (see below). Sections 3 to 5 have not been re-audited and may be out of date.**
 
 Method: re-audited against the current source in collab-editor-java workspace. Backend compiles and 144 tests pass (BUILD SUCCESS). Frontend tests all pass.
 
@@ -9,71 +9,82 @@ NOT VERIFIED = cannot be confirmed because the necessary tests or environment ar
 
 ---
 
-## 1. Document Creation & Management  (17 done, 0 partial, 0 missing of 17)
+## 1. Document Creation & Management  (22 items, all implemented in code, none run end to end)
 
-_Section 1 status: code complete. Not compiled or run in the environment that produced this update (no Maven/npm network access); the frontend name/syntax check and the plain-Node frontend tests pass, and the new Java files parse. Run `mvn test` and `npm test` and click through the "Verification method" column before relying on it._
+_Re-audited against the 22-item requirement list. "Implemented" means the code for it exists and its pure logic is covered by `npm test`; nothing here was clicked through in a browser or run with `mvn test` in the environment that wrote this. Run both and use the Verification column._
 
-| Status | Item | Evidence | Remaining work | Verification method |
-|---|---|---|---|---|
-| DONE | Create blank documents and documents from templates | `frontend/src/components/NewDocModal.jsx` has TEMPLATES (blank, brief, meeting, research). `api.createDoc` POSTs to `/documents`. | None | Create doc with each template; verify content seeded |
-| DONE | Open and edit existing documents; rename; add descriptions | `DocumentService.get/update`, `DocumentController` PATCH, editor title click. `description` column in V6 migration. | None | Open doc, rename, add description; verify persisted |
-| DONE | Star/favorite documents; duplicate documents | `document_stars` table (V6), PUT/DELETE `/{id}/star`, POST `/{id}/duplicate`. Sidebar + editor buttons. | None | Star a doc; duplicate; verify copy created |
-| DONE | Move documents between folders; nested folders | `V10__folders.sql`, `Folder`, `FolderRepository`. `GET /documents/folders` returns folders at every level (previously root only, so subfolders never reached the UI); `createFolder` rejects a parent the caller does not own. UI: folder cards, breadcrumb path (Home › A › B, each clickable), "New folder" creates inside the current folder, move-to-folder in the card menu and bulk toolbar lists every folder by full path. The open folder is remembered for the tab. | None | Create A, then B inside A; move a doc into B; open the doc, close it, confirm you return to A › B |
-| DONE | Delete, restore deleted, permanently delete | `deleted_at` soft delete; DELETE moves to trash; POST `/{id}/restore`; DELETE `/{id}/permanent`. | None | Delete, restore, purge; verify DB state |
-| DONE | Recent / modified / shared-with-me / owned-by-me views | Sidebar has All/Recent/Starred/Owned/Shared/Trash. `listing.js` filters client-side. | None | Switch views; verify correct docs shown |
-| DONE | Trash; bulk select, move, delete | Trash view with restore/delete-forever per doc. Bulk select checkboxes + bulk toolbar (restore, purge, star, clear). | None | Select multiple docs; bulk actions; verify |
-| DONE | Show owner, creation date, last-modified, last editor | Owner, created and modified dates in the tooltip; card shows "Edited by <name>". `last_editor_id` is now written on REST updates and on live typing (`DocumentCopyService.save` calls `touchLastEditor`; before, live edits never updated it). | None | Edit as another user (type live); verify the card shows that user |
-| DONE | Thumbnails/previews; grid and list views | Grid and list layouts. Each card thumbnail shows the document's real title and the first ~220 characters of its text (`DocumentSummary.preview`, built by `TextPreview` from the stored HTML copy). It is a text preview, not a rendered image of the page. | None | Open a doc with text; confirm its card shows that text |
-| DONE | Sort by name/owner/date/activity; filter by type/folder | Sort by modified/created/name/owner. Type filter All / Documents / Folders on Home (every document is one kind, so "type" means document vs folder). Folder filter = folder navigation with breadcrumbs. | None | Toggle each filter; sort by each key |
-| DONE | Search by title and content | `GET /documents/search?q=` matches title, description and the visible text of the page (tags are ignored, entities decoded, `%` is literal). The client previously sent the query as a GET body, which browsers reject, so it always returned nothing; fixed. Titles/descriptions also match instantly in the browser, and results respect the current view (Starred, Owned, Shared, Trash). | None | Search for a word that is only in a document body; verify it appears |
-| DONE | Keyboard shortcuts for file actions | Alt+Shift+N (new), Alt+Shift+O (sidebar), KeyD (duplicate), KeyR (rename), KeyS (star) in App.jsx. Editing shortcuts in RichEditor. | None | Press shortcut; verify action fires |
-| DONE | Saving / saved / unsaved / last-saved indicators | Status bar shows "All changes saved"/"Saving…"/"Last saved <time>". `savedAt` state. | None | Make an edit; verify indicator updates |
-| DONE | Offline and sync status indicators | Top-bar pill shows Live/Connecting/Offline. `status` state from YjsProvider. | None | Disconnect network; verify pill changes |
-| DONE | Visible save errors with recovery actions | Stalled banner after 8s with retry button. Offline banner. `beforeunload` warning. | None | Force save failure; verify error banner + retry |
-| DONE | Recover unsaved local changes after crash | `frontend/src/rich/localBackup.js` persists unconfirmed Yjs state to IndexedDB. Editor shows "Recovered changes" toast on restore. | None | Close tab with unsaved edits; reopen; verify recovery |
-| DONE | Never silently discard changes on disconnect/crash | `beforeunload` warning when `busy && !backedUp`. localBackup saves on visibilitychange/pagehide. | None | Simulate disconnect with unsaved edits; verify no silent loss |
+| # | Item | Where it lives | Verification method |
+|---|---|---|---|
+| 1 | Blank documents and templates | `NewDocModal.jsx` (blank, brief, meeting, research) | Create one per template |
+| 2 | Open and edit | `DocumentService.get/update`, `Editor.jsx` | Open, edit, reload |
+| 3 | Rename, description | PATCH `/documents/{id}`, `DocDetailsModal.jsx` | Rename and add a description |
+| 4 | Star / favorite | `document_stars`, PUT/DELETE `/{id}/star` | Star, check Starred view |
+| 5 | Duplicate | POST `/{id}/duplicate` | Duplicate, compare |
+| 6 | Move between folders | `Workspace.jsx` card menu, bulk toolbar | Move a doc into a folder |
+| 7 | Nested folders | `Folder`, `FolderRepository`, `listing.js` (`childFolders`, `descendantIds`) | Create A/B/C, rename, move |
+| 8 | Delete, restore, permanent delete | soft delete, `/restore`, `/permanent` | Trash, restore, purge |
+| 9 | Views: All, Recent, Modified, Starred, Shared, Owned, Trash | `listing.js` `VIEWS`, `Sidebar.jsx`. **Modified** (documents edited since creation) was added in this pass | Switch every view |
+| 10 | Bulk select | bulk toolbar in `Workspace.jsx` | Select several, run each action |
+| 11 | Owner, created, modified, last editor | card tooltip and "Edited by", `lastEditorId` | Edit as a second user |
+| 12 | Thumbnails and previews | `DocumentSummary.preview` (text preview, not a rendered page image) | Open a doc, check its card |
+| 13 | Grid and list views | `Workspace.jsx` | Toggle |
+| 14 | Sort by name, owner, created, modified, **activity** | `SORTS` in `listing.js`. **Activity** was added in this pass: the later of the last edit and the newest comment (`DocumentSummary.lastActivityAt`) | Comment on an old doc; sort by Activity |
+| 15 | Filter by type and folder | type filter, folder navigation and breadcrumbs | Toggle each |
+| 16 | Search title and content | `GET /documents/search` | Search a word only in a body |
+| 17 | Keyboard shortcuts | `App.jsx` | Press each |
+| 18 | Saving / saved / unsaved / last saved | status bar in `Editor.jsx` | Edit and watch |
+| 19 | Connection, offline, reconnecting, sync | Live / Connecting / Offline pill from `yjsProvider.js` | Cut the network |
+| 20 | Save errors with retry | stalled banner, retry, `beforeunload` | Force a failure |
+| 21 | Recover local changes after a crash | `localBackup.js` (IndexedDB) | Close the tab mid-edit |
+| 22 | No silent loss on disconnect / crash | `localBackup.js`, `beforeunload` | Disconnect with unsent edits |
 
 ---
 
-## 2. Rich-Text Editor  (25 done, 6 partial, 2 missing of 33)
+## 2. Rich-Text Editor  (37 items, all implemented in code, none run end to end)
 
-_Architectural decision: This is a flowing web document editor (HTML/Yjs/Tiptap), not a paginated word processor._
+_Layout model decision (item 37): a **flowing web document** that paginates when printed or saved as PDF. See `docs/LAYOUT-MODEL.md`._
 
-| Status | Item | Evidence | Remaining work | Verification method |
-|---|---|---|---|---|
-| DONE | Bold, italic, underline, strikethrough, super/subscript | `Dock.jsx` has all toggles. Tiptap StarterKit + extensions. | None | Select text; click bold; verify styling |
-| DONE | Font family and font size selection | `FONT_FAMILIES` (5), `FONT_SIZES` (10). Per-text-range marks. | None | Change font/size; verify applied |
-| DONE | Text color and highlight color; clear formatting | `INK` swatches, `MARKER` highlighter, "Clear formatting" eraser. | None | Apply color/highlight; verify; clear |
-| DONE | Copy, cut, paste, paste without formatting | Toolbar + clipboard API. Tiptap handles paste. | None | Copy/paste formatted text; verify |
-| DONE | Undo, redo, select all | Tiptap history + Yjs per-user undo. Undo/Redo buttons in Dock. | None | Edit; undo; redo; verify |
-| DONE | Find and replace | `RichFind.jsx`, `find.js`. Match case, replace all. | None | Open find; search; replace; verify |
-| PARTIAL | Word, character, paragraph count; reading time | Words, characters, paragraphs, reading time in footer via `htmlStats`. | None | Type text; verify counts update |
-| DONE | Normal text; Heading 1-6; title and subtitle | `blockLabel` shows Body/Title/Subtitle/Heading 1-6. StarterKit headings [1-6]. | None | Apply each style; verify |
-| DONE | Left/center/right/justify alignment | `TextAlign` extension, Dock align buttons. Per-paragraph `blockStyle`. | None | Align paragraph; verify |
-| DONE | Line spacing and paragraph spacing | `LINE_HEIGHTS` select, `BlockStyle.lineHeight`. | None | Set line height; verify |
-| DONE | First-line, left, right indent; increase/decrease | `BlockStyle.indent/indentRight/firstLine`. Dock buttons. | None | Indent paragraph; verify |
-| DONE | Bulleted, numbered, multilevel, task lists | `toggleBulletList`/`toggleOrderedList`/`toggleTaskList`. `TaskItem.nested: true`. | None | Create each list type; verify |
-| PARTIAL | Restart/continue numbering; block quotes; dividers | Block quote and divider exist. Numbering restart/continue not in UI. | Add numbering start value control | Insert numbered list; verify restart |
-| DONE | Code blocks, inline code; RTL direction | `toggleCodeBlock`, `toggleCode`. `BlockStyle.dir` with RTL button. | None | Insert code block; toggle RTL; verify |
-| DONE | Format painter; keep with next | `painter` state in Dock. `keepTogether`/`keepNext` in BlockStyle. | None | Use format painter; verify |
-| DONE | Prevent page breaks within paragraphs | `keepTogether` attribute on paragraphs. | None | Set keep together; verify |
-| PARTIAL | Images from device/URL; resize/crop/align/wrap | Images from device/URL. Width 25/50/75/100%, align, alt text. No crop. | Add image crop tool | Insert image; resize/align; verify |
-| DONE | Image captions and alt text | `ImageChips` alt text input. `RichImage` has `alt` attribute. | None | Add alt text; verify rendered |
-| DONE | Tables; add/delete rows/cols; merge/split | `Table` extension resizable. `TableChips` has add/delete row/col, merge/split, header row. | None | Insert table; modify; verify |
-| DONE | Table borders, colors, backgrounds, resizing | `cellBackground`, `cellBorder`, `cellBorderWidth` attributes. TableChips swatches. | None | Set cell/border color; verify |
-| DONE | Hyperlinks; edit/remove; bookmarks | Link bubble menu (edit/remove). `safeHref`. Bookmarks as heading anchors. | None | Insert/edit/remove link; verify |
-| PARTIAL | Page numbers, headers, footers, footnotes, endnotes | Page setup modal has header/footer. `{page}` placeholder. Footnote/citation/bibliography PromptModals (stubs). | Implement real footnote/endnote Tiptap extensions | Insert footnote; verify appears |
-| DONE | Special characters and equations | `SYMBOLS` array (40+ chars). Equations not implemented. | Add equation editor | Insert symbol; verify |
-| DONE | Date/time insertion; embedded media; attachments | Date/time buttons insert formatted strings. Images supported. No file attachments. | Add file attachment support | Insert date; verify text inserted |
-| DONE | Table of contents; heading navigation | `insertOrUpdateToc` in Dock. `HeadingIds` extension. `jumpToHeading` in Editor. | None | Insert TOC; click heading; verify jump |
-| MISSING | Citations, bibliography, watermarks | Citation PromptModal exists (stub). `insertOrUpdateBibliography` referenced but Tiptap extension not in `extensions.js`. No watermarks. | Implement citation/bibliography extensions; add watermark | Insert citation; generate bibliography; verify |
-| MISSING | Page sizes and orientation | `pageSetup` has size/orientation fields. | Verify page size/orientation stored and applied in print | Set page size; print; verify |
-| MISSING | Margins, page breaks, section breaks | Page break button exists. Margins in pageSetup. | Verify margins/page breaks applied in print | Set margins; insert page break; print; verify |
-| MISSING | Multi-column layouts | No multi-column UI or CSS. | Add column layout option | Select columns; verify layout |
-| MISSING | Different first/odd/even headers and footers | `diffFirst` field exists but no UI toggle. | Add first/odd/even header/footer toggle | Enable different first page; verify |
-| PARTIAL | Page background color; print preview | `PAGES` swatches (local only). Print via hidden iframe. No print preview modal. | Add print preview modal; make page color persist | Open print preview; verify |
-| PARTIAL | Themes, custom styles, default styles | Light/dark UI theme only. No per-document styles. | Add document-level style presets | Apply document style; verify |
-| DONE | Decide: flowing web doc vs paginated word processor | Decision documented: flowing web document editor (continuous HTML flow). Print uses CSS paged media in hidden iframe. | None | N/A |
+_Same caveat as Section 1: implemented in code, not verified in a browser._
+
+| # | Item | Where it lives | Notes |
+|---|---|---|---|
+| 1 | Bold, italic, underline, strike, super/subscript | `Dock.jsx`, Tiptap extensions | |
+| 2 | Font family and size | `Dock.jsx` | |
+| 3 | Text color, highlight, clear formatting | `Dock.jsx` | |
+| 4 | Copy, cut, paste, paste without formatting | toolbar, Tiptap | |
+| 5 | Undo, redo, select all | Tiptap history, Yjs undo | |
+| 6 | Find and replace (match case, replace all) | `RichFind.jsx`, `find.js` | |
+| 7 | Word, character, paragraph count, reading time | `htmlStats` in `html.js` | |
+| 8 | Normal, Heading 1-6, title, subtitle | `Dock.jsx`, `docStyle` | |
+| 9 | Alignment | `TextAlign`, `Dock.jsx` | |
+| 10 | Line and paragraph spacing, before and after | `Dock.jsx` ("Space before" / "Space after" per paragraph), plus a document default in Page setup | Earlier labelled "Margin top/bottom"; relabelled |
+| 11 | First-line, left, right indent; increase/decrease | `BlockStyle` | |
+| 12 | Bulleted, numbered, multilevel, task lists | Tiptap lists | |
+| 13 | Restart / continue numbering | `Dock.jsx` | |
+| 14 | Block quotes, dividers | StarterKit | |
+| 15 | Code blocks, inline code, RTL | `Dock.jsx`, `BlockStyle.dir` | |
+| 16 | Format painter, keep with next | `Dock.jsx`, `BlockStyle` | |
+| 17 | No page breaks inside paragraphs | `keepTogether` | |
+| 18 | Images from device / URL | `Dock.jsx` | |
+| 19 | Image resize, crop, align, wrap | `Dock.jsx` (`CropDialog`, Wrap L / Wrap R) | |
+| 20 | Image captions, alt text | caption style, alt field | |
+| 21 | Tables: rows, columns, merge, split | `Dock.jsx` | |
+| 22 | Table borders, colors, cell background, resize | `Dock.jsx`, `extensions.js` | |
+| 23 | Hyperlinks | `LinkModal.jsx` | |
+| 24 | Bookmarks and navigation | `Bookmark` node, `LinkModal.jsx` | |
+| 25 | Page numbers, headers, footers, footnotes, endnotes | `pageSetup.js`, `pageNodes.js`, `notes.js` | Headers/footers/numbers show in print and PDF, not on the screen page |
+| 26 | Special characters, symbols, equations | `Dock.jsx` | |
+| 27 | Dates and times | `Dock.jsx` | |
+| 28 | Embedded media, file attachments | `Attachment` node | |
+| 29 | Table of contents, outline | `headingsFromHtml`, `SidePanel.jsx` | |
+| 30 | Citations, bibliographies, watermarks | `notes.js`, `pageSetup.js` | |
+| 31 | Page size and orientation | `pageSetup.js`, `PageSetupModal.jsx` | |
+| 32 | Margins, page breaks, section breaks | `pageSetup.js` (`splitSections`, `sectionsCss`), `pageNodes.js`, `SectionModal.jsx` | A section break can set columns, orientation and margins for the text after it. They apply in print / PDF (named `@page` rules); on screen the break shows a label only. Needs a current Chrome or Edge to check. |
+| 33 | Multi-column layouts | `pageSetup.js` | Whole document, 1 to 3 columns |
+| 34 | Different first / odd / even headers and footers | `pageSetup.js` | |
+| 35 | Page background color, print preview | page color is now stored in the shared page setup (it used to be a per-person view preference); print preview in the File menu | |
+| 36 | Themes, custom styles, default styles | Page setup: default font, size, line spacing, paragraph spacing, page color, four presets (Classic, Modern, Compact, Manuscript), and user-defined named styles (up to 12) that appear in the text style menu | Custom styles apply to paragraphs, not to headings or inline text. |
+| 37 | Layout model defined | `docs/LAYOUT-MODEL.md`, README | Flowing web document, paginated on print |
 
 ---
 

@@ -15,12 +15,15 @@ class TextPreviewTest {
 
   @Test
   void entitiesAreDecoded() {
-    assertEquals("Tom & Jerry <3 \"hi\" it's A", TextPreview.plain("<p>Tom &amp; Jerry &lt;3 &quot;hi&quot; it&#39;s &#65;</p>"));
+    assertEquals(
+        "Tom & Jerry <3 \"hi\" it's A",
+        TextPreview.plain("<p>Tom &amp; Jerry &lt;3 &quot;hi&quot; it&#39;s &#65;</p>"));
   }
 
   @Test
   void scriptAndStyleContentIsDropped() {
-    assertEquals("Hello", TextPreview.plain("<style>p{color:red}</style><p>Hello</p><script>x()</script>"));
+    assertEquals(
+        "Hello", TextPreview.plain("<style>p{color:red}</style><p>Hello</p><script>x()</script>"));
   }
 
   @Test
@@ -40,6 +43,7 @@ class TextPreviewTest {
     String needle = TextPreview.normalize("  TOM   &  jerry ");
     assertEquals("tom & jerry", needle);
     assertTrue(TextPreview.contains("<p>Tom &amp; Jerry</p>", needle));
-    assertFalse(TextPreview.contains("<span class=\"x\">nothing</span>", TextPreview.normalize("span")));
+    assertFalse(
+        TextPreview.contains("<span class=\"x\">nothing</span>", TextPreview.normalize("span")));
   }
 }

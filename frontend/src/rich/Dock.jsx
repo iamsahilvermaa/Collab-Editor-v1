@@ -1,12 +1,12 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Code, Eraser, Highlighter, IndentDecrease, IndentIncrease,
-  Image as ImageIcon, Italic, Link2, List, ListChecks, ListOrdered, Paintbrush, Palette, Plus, Quote, Redo2, Strikethrough,
+  Image as ImageIcon, Italic, Link2, List, ListChecks, ListOrdered, Paintbrush, Palette, Plus, Quote, Redo2, Search, Strikethrough,
   Subscript, Superscript, Trash2, Type, Underline, Undo2,
 } from 'lucide-react';
 import { safeImageUrl } from '../editing/format.js';
 import { makeSlugger } from '../editing/textutil.js';
-import { PAGES } from '../editing/viewPrefs.js';
+import { PAGE_COLORS, styleDocValue, styleIdOf } from './pageSetup.js';
 
 // The Dock: a floating pill at the bottom of the page instead of a ribbon across the top.
 //   left   -> undo / redo
@@ -114,11 +114,14 @@ function TableGrid({ onPick }) {
   );
 }
 
-function blockLabel(ed) {
+function blockLabel(ed, styles = []) {
   for (let l = 1; l <= 6; l += 1) if (ed.isActive('heading', { level: l })) return `Heading ${l}`;
   if (ed.isActive('codeBlock')) return 'Code';
   if (ed.getAttributes('paragraph').docStyle === 'title') return 'Title';
   if (ed.getAttributes('paragraph').docStyle === 'subtitle') return 'Subtitle';
+  if (ed.getAttributes('paragraph').docStyle === 'caption') return 'Caption';
+  const custom = styles.find((st) => st.id === styleIdOf(ed.getAttributes('paragraph').docStyle));
+  if (custom) return custom.name;
   if (ed.isActive('blockquote')) return 'Quote';
   return 'Body';
 }
@@ -285,7 +288,158 @@ function ImageChips({ editor }) {
   );
 }
 
-// ---- Selection bubble -----------------------------------------------------------------------------
+// ---- Image crop ------------------------------------------------------------
+// Draws the selected rectangle of an image to a canvas and returns a JPEG data URL.
+function cropImageToUrl(src, rect, natural) {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const scaleX = natural.w / img.naturalWidth;
+      const scaleY = natural.h / img.naturalHeight;
+      const cw = Math.max(1, Math.round(rect.w * scaleX));
+      const ch = Math.max(1, Math.round(rect.h * scaleY));
+      canvas.width = cw;
+      canvas.height = ch;
+      const cx = Math.max(0, Math.round(rect.x * scaleX));
+      const cy = Math.max(0, Math.round(rect.y * scaleY));
+      const sw = Math.min(cw, img.naturalWidth - cx);
+      const sh = Math.min(ch, img.naturalHeight - cy);
+      canvas.getContext('2d').drawImage(img, cx, cy, sw, sh, 0, 0, cw, ch);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.src = src;
+  });
+}
+
+// Crop dialog: the user trims an image picked from their device before it is inserted.
+function CropDialog({ crop, onChange, onCrop, onCancel }) {
+  const [drag, setDrag] = useState(null); // 'move' | 'nw' | 'ne' | 'sw' | 'se' | null
+  const [start, setStart] = useState(null); // {clientX, clientY, rect}
+
+  const containerStyle = {
+    maxWidth: '640px',
+    maxHeight: '520px',
+    overflow: 'auto',
+    border: '1px solid var(--line2)',
+    borderRadius: '10px',
+    background: 'var(--panel2)',
+    position: 'relative',
+    display: 'inline-block',
+  };
+
+  const imageStyle = {
+    maxWidth: '100%',
+    maxHeight: '100vh',
+    display: 'block',
+  };
+
+  const dispScale = Math.min(1, 640 / crop.natural.w, 520 / crop.natural.h);
+  const dispW = crop.natural.w * dispScale;
+  const dispH = crop.natural.h * dispScale;
+
+  // Clamp the crop rect inside the image.
+  const clamp = (r) => ({
+    x: Math.max(0, Math.min(r.x, crop.natural.w - r.w)),
+    y: Math.max(0, Math.min(r.y, crop.natural.h - r.h)),
+    w: Math.max(40, Math.min(r.w, crop.natural.w - r.x)),
+    h: Math.max(40, Math.min(r.h, crop.natural.h - r.y)),
+  });
+
+  const rect = clamp(crop.rect);
+  const rx = rect.x * dispScale;
+  const ry = rect.y * dispScale;
+  const rw = rect.w * dispScale;
+  const rh = rect.h * dispScale;
+
+  const handleSize = 10;
+  const cursorFor = (d) => ({ nw: 'nw-resize', ne: 'ne-resize', sw: 'sw-resize', se: 'se-resize', move: 'move' }[d] || 'default');
+
+  const onMouseDown = (e, mode) => {
+    e.preventDefault();
+    setDrag(mode);
+    setStart({ clientX: e.clientX, clientY: e.clientY, rect: { ...rect } });
+  };
+
+  useEffect(() => {
+    if (!drag) return undefined;
+    const onMove = (e) => {
+      const dx = e.clientX - start.clientX;
+      const dy = e.clientY - start.clientY;
+      let next = { ...start.rect };
+      const sdx = dx / dispScale;
+      const sdy = dy / dispScale;
+      if (drag === 'move') {
+        next.x += sdx; next.y += sdy;
+      } else if (drag === 'nw') { next.x += sdx; next.y += sdy; next.w -= sdx; next.h -= sdy; }
+      else if (drag === 'ne') { next.y += sdy; next.w += sdx; next.h -= sdy; }
+      else if (drag === 'sw') { next.x += sdx; next.w -= sdx; next.h += sdy; }
+      else if (drag === 'se') { next.w += sdx; next.h += sdy; }
+      onChange((c) => (c ? { ...c, rect: clamp(next) } : c));
+    };
+    const onUp = () => { setDrag(null); setStart(null); };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+    return () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+  }, [drag, start, dispScale]);
+
+  const handleConfirm = async () => {
+    const url = await cropImageToUrl(crop.src, rect, crop.natural);
+    onCrop(url, crop.name);
+  };
+
+  const handles = [
+    { d: 'nw', l: 0, t: 0 },
+    { d: 'ne', l: rw - handleSize, t: 0 },
+    { d: 'sw', l: 0, t: rh - handleSize },
+    { d: 'se', l: rw - handleSize, t: rh - handleSize },
+  ];
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="modal" style={{ width: 'min(700px, 92vw)', maxHeight: '90vh', overflow: 'auto' }}>
+        <div className="modal-head">
+          <h2>Crop picture</h2>
+          <button type="button" onClick={onCancel} className="bare-icon"><span>×</span></button>
+        </div>
+        <div className="stack" style={{ gap: '12px' }}>
+          <div style={{ ...containerStyle, position: 'relative', margin: '0 auto' }}>
+            <img src={crop.src} alt="picture to crop" style={imageStyle} />
+            <div
+              style={{
+                position: 'absolute', left: rx, top: ry, width: rw, height: rh,
+                border: '2px solid rgba(139,125,255,.9)', background: 'rgba(139,125,255,.14)',
+                pointerEvents: 'none', boxSizing: 'border-box',
+              }}
+            />
+            {handles.map((h) => (
+              <div
+                key={h.d}
+                style={{
+                  position: 'absolute', left: h.l, top: h.t, width: handleSize, height: handleSize,
+                  background: '#fff', border: '1px solid #9a8cff', borderRadius: '2px',
+                  cursor: cursorFor(h.d), touchAction: 'none',
+                }}
+                onMouseDown={(e) => onMouseDown(e, h.d)}
+              />
+            ))}
+            <div
+              style={{
+                position: 'absolute', left: rx, top: ry, width: rw, height: rh,
+                cursor: cursorFor('move'), touchAction: 'none',
+              }}
+              onMouseDown={(e) => onMouseDown(e, 'move')}
+            />
+          </div>
+          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '6px' }}>
+            <button type="button" className="chip" onClick={onCancel}>Cancel</button>
+            <button type="button" className="primary-btn" onClick={handleConfirm}>Crop & insert</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 export function SelectionBubble({ editor, onLink }) {
   useTick(editor);
   return (
@@ -300,11 +454,12 @@ export function SelectionBubble({ editor, onLink }) {
 }
 
 // ---- The Dock -------------------------------------------------------------------------------------
-export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert, toast }) {
+export default function Dock({ editor, canEdit, styles = [], pageColor = '', onPage, onLink, onInsert, onAddComment, toast }) {
   useTick(editor);
   const [open, setOpen] = useState(null); // which card is open: 'style' | 'ink' | 'insert' | null
   const [imgUrl, setImgUrl] = useState('');
   const [painter, setPainter] = useState(null); // formatting picked up by the format painter
+  const [crop, setCrop] = useState(null); // { src, name, img, rect: {x,y,w,h}, natural: {w,h}, scale }
   const wrap = useRef(null);
   const fileRef = useRef(null);
 
@@ -353,6 +508,7 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
   const off = !canEdit;
   const chain = () => editor.chain().focus();
   const inList = editor.isActive('listItem') || editor.isActive('taskItem');
+  const listStart = editor.getAttributes('orderedList').start || 1;
   const text = editor.getAttributes('textStyle');
   const para = editor.isActive('heading') ? editor.getAttributes('heading') : editor.getAttributes('paragraph');
   const familyValue = FONT_FAMILIES.find((f) => norm(f.css) === norm(text.fontFamily))?.css || '';
@@ -387,7 +543,18 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
     e.target.value = '';
     if (!file) return;
     try {
-      addImage(await fileToDataUrl(file), file.name.replace(/\.[^.]+$/, ''));
+      const src = await fileToDataUrl(file);
+      const img = await new Promise((res, rej) => {
+        const i = new window.Image();
+        i.onload = () => res(i);
+        i.onerror = () => rej(new Error('Could not open that picture.'));
+        i.src = src;
+      });
+      const natural = { w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
+      const scale = Math.min(1, 600 / Math.max(natural.w, natural.h));
+      setCrop({ src, name: file.name.replace(/\.[^.]+$/, ''), img, natural, scale,
+        rect: { x: 0, y: 0, w: natural.w, h: natural.h } });
+      setOpen(null);
     } catch (err) {
       toast?.(err.message, 'warn');
     }
@@ -415,15 +582,19 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
             side="left"
             button={(isOpen, toggle) => (
               <button type="button" className={`dk-style ${isOpen ? 'on' : ''}`} disabled={off} title="Text style" aria-label="Text style" aria-expanded={isOpen} onMouseDown={keep} onClick={toggle}>
-                <Type size={15} /> <span>{blockLabel(editor)}</span>
+                <Type size={15} /> <span>{blockLabel(editor, styles)}</span>
               </button>
             )}
           >
             <div className="card-label">Block</div>
             <div className="block-list">
-              <button type="button" className={`blk ${blockLabel(editor) === 'Body' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle(null).run()}>Body text</button>
-              <button type="button" className={`blk h1 ${blockLabel(editor) === 'Title' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle('title').run()}>Title</button>
-              <button type="button" className={`blk h3 ${blockLabel(editor) === 'Subtitle' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle('subtitle').run()}>Subtitle</button>
+              <button type="button" className={`blk ${blockLabel(editor, styles) === 'Body' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle(null).run()}>Body text</button>
+              <button type="button" className={`blk ${blockLabel(editor, styles) === 'Title' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle('title').run()}>Title</button>
+              <button type="button" className={`blk ${blockLabel(editor, styles) === 'Subtitle' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle('subtitle').run()}>Subtitle</button>
+              <button type="button" className={`blk ${blockLabel(editor, styles) === 'Caption' ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle('caption').run()}>Caption</button>
+              {styles.map((st) => (
+                <button key={st.id} type="button" className={`blk ${blockLabel(editor, styles) === st.name ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().setParagraph().setDocStyle(styleDocValue(st.id)).run()}>{st.name}</button>
+              ))}
               {[1, 2, 3, 4, 5, 6].map((l) => (
                 <button key={l} type="button" className={`blk h${l} ${editor.isActive('heading', { level: l }) ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().toggleHeading({ level: l }).run()}>Heading {l}</button>
               ))}
@@ -456,19 +627,46 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
               <Key label="First-line indent" on={!!para.firstLine} onClick={() => chain().setFirstLine(!para.firstLine).run()}><span className="tb">¶→</span></Key>
               <Key label="Keep lines together (do not split this paragraph across printed pages)" on={!!para.keepTogether} onClick={() => chain().setKeepTogether(!para.keepTogether).run()}><span className="tb">Keep</span></Key>
               <Key label="Keep with next paragraph (print)" on={!!para.keepNext} onClick={() => chain().setKeepNext(!para.keepNext).run()}><span className="tb">+Next</span></Key>
+              <Key label="Prevent page breaks inside paragraph" on={!!para.preventPageBreakInside} onClick={() => chain().setPreventPageBreakInside(!para.preventPageBreakInside).run()}><span className="tb">¶∥</span></Key>
               <Key label="Right-to-left text" on={para.dir === 'rtl'} onClick={() => chain().setDirection(para.dir === 'rtl' ? null : 'rtl').run()}><span className="tb">RTL</span></Key>
               <select aria-label="Line spacing" value={para.lineHeight || ''} onChange={(e) => chain().setLineHeight(e.target.value || null).run()}>
                 <option value="">Spacing</option>
                 {LINE_HEIGHTS.map((l) => <option key={l} value={l}>{l}</option>)}
               </select>
+              <span className="chip-sep" />
+              <div className="inline-row">
+                <span>Space before:</span>
+                <select aria-label="Space before paragraph" value={para.marginTop || ''} onChange={(e) => chain().setMarginTop(e.target.value || null).run()}>
+                  <option value="">Default</option>
+                  <option value="4px">4px</option>
+                  <option value="8px">8px</option>
+                  <option value="12px">12px</option>
+                  <option value="16px">16px</option>
+                  <option value="20px">20px</option>
+                </select>
+              </div>
+              <div className="inline-row">
+                <span>Space after:</span>
+                <select aria-label="Space after paragraph" value={para.marginBottom || ''} onChange={(e) => chain().setMarginBottom(e.target.value || null).run()}>
+                  <option value="">Default</option>
+                  <option value="4px">4px</option>
+                  <option value="8px">8px</option>
+                  <option value="12px">12px</option>
+                  <option value="16px">16px</option>
+                  <option value="20px">20px</option>
+                </select>
+              </div>
             </div>
 
-            <div className="card-label">Page color (only for you)</div>
+            <div className="card-label">Page color (whole document)</div>
             <div className="swatches">
-              {PAGES.map((p) => (
-                <button key={p.id} type="button" className={`swatch ${pageId === p.id ? 'on' : ''}`} style={{ background: p.css }} title={p.label} aria-label={p.label} onMouseDown={keep} onClick={() => onPage(p.id)} />
+              {PAGE_COLORS.map((p) => (
+                <button key={p.value || 'default'} type="button" className={`swatch ${pageColor === p.value ? 'on' : ''}`} style={{ background: p.value || '#ffffff' }} title={p.label} aria-label={`${p.label} page`} onMouseDown={keep} onClick={() => onPage(p.value)} />
               ))}
             </div>
+            <button type="button" className="cp" onMouseDown={keep} onClick={() => window.print()}>
+              <Search size={14} /> Print preview
+            </button>
           </Anchor>
         </div>
 
@@ -518,7 +716,9 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
               <Key label="Subscript" on={editor.isActive('subscript')} onClick={() => chain().toggleSubscript().run()}><Subscript size={15} /></Key>
               <Key label="Superscript" on={editor.isActive('superscript')} onClick={() => chain().toggleSuperscript().run()}><Superscript size={15} /></Key>
               <Key label="Inline code" on={editor.isActive('code')} onClick={() => chain().toggleCode().run()}><Code size={15} /></Key>
+              <Key label="Code block" on={editor.isActive('codeBlock')} onClick={() => chain().toggleCodeBlock().run()}><Code size={15} /></Key>
               <Key label="Clear formatting" onClick={() => chain().unsetAllMarks().run()}><Eraser size={15} /></Key>
+              <Key label="Comment" onClick={onAddComment}><span className="tb">!</span></Key>
             </div>
           </Anchor>
         </div>
@@ -526,6 +726,7 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
         <div className="dk-group">
           <Key label="Bulleted list" on={editor.isActive('bulletList')} off={off} onClick={() => chain().toggleBulletList().run()}><List size={16} /></Key>
           <Key label="Numbered list" on={editor.isActive('orderedList')} off={off} onClick={() => chain().toggleOrderedList().run()}><ListOrdered size={16} /></Key>
+          <Key label="Restart numbering at…" off={off || !editor.isActive('orderedList')} onClick={() => { const n = window.prompt('Start the numbered list at:', String(listStart)); const v = Math.max(1, parseInt(n, 10) || 1); if (!Number.isNaN(v)) chain().updateAttributes('orderedList', { start: v }).run(); }}><span className="tb">#{listStart}</span></Key>
           <Key label="Checklist" on={editor.isActive('taskList')} off={off} onClick={() => chain().toggleTaskList().run()}><ListChecks size={16} /></Key>
         </div>
 
@@ -564,6 +765,7 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
             <div className="card-label">Other</div>
             <div className="card-row wrap">
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onLink(); }}><Link2 size={14} /> Link</button>
+              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('bookmark'); }}>Bookmark</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { const updated = insertOrUpdateToc(editor); setOpen(null); toast?.(updated ? 'Table of contents updated.' : 'Table of contents inserted.', 'ok'); }}>Contents</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().setHorizontalRule().run(); setOpen(null); }}>Divider</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().toggleBlockquote().run(); setOpen(null); }}><Quote size={14} /> Quote</button>
@@ -574,10 +776,13 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
             <div className="card-label">Page layout and references</div>
             <div className="card-row wrap">
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().insertPageBreak('page').run(); setOpen(null); }}>Page break</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().insertPageBreak('section').run(); setOpen(null); }}>Section break</button>
+              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('section'); }}>{editor.isActive('pageBreak') && editor.getAttributes('pageBreak').kind === 'section' ? 'Section settings…' : 'Section break…'}</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('footnote'); }}>Footnote</button>
+              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('endnote'); }}>Endnote</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('citation'); }}>Citation</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('bibliography'); }}>References list</button>
+              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('equation'); }}>Equation</button>
+              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('attachment'); }}>Attachment</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('pageNumber'); }}>Page numbers</button>
               <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('pageSetup'); }}>Page setup…</button>
             </div>
@@ -589,6 +794,7 @@ export default function Dock({ editor, canEdit, pageId, onPage, onLink, onInsert
           </Anchor>
         </div>
       </div>
+      {crop && <CropDialog crop={crop} onChange={setCrop} onCrop={(url, name) => { addImage(url, name); setCrop(null); }} onCancel={() => setCrop(null)} />}
     </div>
   );
 }

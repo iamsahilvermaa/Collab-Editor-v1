@@ -20,8 +20,9 @@ export function toEditorHtml(value) {
 const KEEP = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'strike', 'code', 'pre',
   'blockquote', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'mark', 'sub', 'sup', 'span', 'div', 'label', 'input']);
 const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'link', 'meta', 'form', 'base', 'noscript', 'template', 'textarea', 'select', 'button', 'title', 'head']);
-const PLAIN_ATTRS = new Set(['dir', 'data-type', 'data-checked', 'data-indent', 'data-bg', 'data-border', 'data-first-line', 'data-doc-style', 'data-page-break', 'data-footnote', 'data-cite', 'data-year', 'data-ctitle', 'data-source',
-  'data-keep-together', 'data-keep-next', 'data-indent-right', 'data-border-width', 'start', 'data-width', 'data-align', 'title', 'colspan', 'rowspan', 'colwidth']);
+const PLAIN_ATTRS = new Set(['dir', 'data-type', 'data-checked', 'data-indent', 'data-bg', 'data-border', 'data-first-line', 'data-doc-style', 'data-page-break', 'data-footnote', 'data-endnote', 'data-equation', 'data-cite', 'data-year', 'data-ctitle', 'data-source',
+  'data-keep-together', 'data-keep-next', 'data-indent-right', 'data-border-width', 'start', 'data-width', 'data-align', 'title', 'colspan', 'rowspan', 'colwidth',
+  'data-columns', 'data-orientation', 'data-margins', 'data-attachment', 'data-attach-name', 'data-attach-size', 'data-attach-type', 'data-attach-src', 'id', 'data-bookmark']);
 const STYLE_OK = new Set(['color', 'background-color', 'border-color', 'border-width', 'text-indent', 'font-size', 'font-family', 'font-weight', 'font-style', 'text-align', 'text-decoration', 'line-height',
   'margin', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'width', 'max-width', 'min-width', 'height', 'float', 'vertical-align']);
 
@@ -92,7 +93,11 @@ export function headingsFromHtml(html) {
   const out = [];
   [...doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6')].forEach((h, i) => {
     const title = h.textContent.trim();
-    if (title) out.push({ level: Number(h.tagName[1]), title, pos: i, line: i, slug: '' });
+    if (title) {
+      // Use the heading's id if it exists, otherwise generate a slug from the title
+      const id = h.id || (title ? title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : '');
+      out.push({ level: Number(h.tagName[1]), title, pos: i, line: i, slug: id });
+    }
   });
   return out;
 }

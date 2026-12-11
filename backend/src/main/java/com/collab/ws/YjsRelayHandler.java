@@ -60,10 +60,7 @@ public class YjsRelayHandler extends BinaryWebSocketHandler {
               return t;
             });
     stats.scheduleWithFixedDelay(
-        () -> log.info("[yjs] {}", core.statsLine()),
-        60,
-        60,
-        TimeUnit.SECONDS);
+        () -> log.info("[yjs] {}", core.statsLine()), 60, 60, TimeUnit.SECONDS);
   }
 
   @PreDestroy

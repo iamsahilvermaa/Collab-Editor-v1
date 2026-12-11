@@ -115,3 +115,16 @@ console.log('balance OK');
   assert.ok(!plain.includes('doc-body"') && !plain.includes('@bottom'), 'no setup, no extras');
   console.log('print setup OK');
 }
+
+
+// Section breaks become sections with their own page layout in the printout
+{
+  const html = '<p>A</p><hr data-page-break="section" data-orientation="landscape" data-columns="2"><p>B</p>';
+  const doc = buildPrintDocument({ title: 't', html, setup: { size: 'a4' } });
+  has(doc, '<section class="doc-section s0"><p>A</p></section><section class="doc-section s1"><p>B</p></section>');
+  has(doc, '@page p1{size:297mm 210mm');
+  lacks(doc, 'data-page-break="section"');                    // the break itself is replaced by the section boundary
+  const plain = buildPrintDocument({ title: 't', html: '<p>A</p>', setup: { size: 'a4' } });
+  lacks(plain, 'doc-section');
+  console.log('print sections OK');
+}

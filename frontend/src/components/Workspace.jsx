@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, Clock3, Copy, FileText, Folder, FolderPlus, Grid2X2, Home, List, ListFilter, MoreHorizontal, Plus, Search, Share2, ShieldCheck, Star, Trash2, RotateCcw } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import { Pencil } from './Icons.jsx';
-import { SORTS, childFolders, docMatches, fmtWhen, folderLabel, folderPath, visibleDocs } from '../docs/listing.js';
+import { SORTS, childFolders, docMatches, fmtWhen, folderLabel, folderPath, visibleDocs, descendantIds } from '../docs/listing.js';
 import { api } from '../api.js';
 
 const TITLES = {
   all: ['Your documents', 'Everything you write, share and keep in one place.'],
   recent: ['Recent documents', 'The last ones you or your team touched.'],
+  modified: ['Modified documents', 'Documents that have been edited since they were created.'],
   starred: ['Starred', 'Documents you pinned for quick access.'],
   mine: ['Owned by me', 'Documents you created and control.'],
   shared: ['Shared with me', 'Documents other people invited you to.'],
@@ -18,6 +19,7 @@ const EMPTY = {
   recent: 'No documents yet. Create your first one.',
   mine: 'No documents yet. Create your first one.',
   starred: 'Star a document to find it here.',
+  modified: 'No document has been edited yet.',
   shared: 'Nothing has been shared with you yet.',
   trash: 'Trash is empty.',
 };
@@ -60,7 +62,16 @@ function Thumb({ doc }) {
   );
 }
 
-function FolderCard({ folder, layout, docCount, subCount, path, onOpen }) {
+function FolderCard({ folder, layout, docCount, subCount, path, onOpen, menuOpen, setMenu, moveMenuOpen, setMoveMenu, actions }) {
+  const isOwner = folder.ownerId === actions.userId;
+  const canRename = isOwner;
+  const who = isOwner ? 'You' : 'Someone';
+  const tip = `${folder.name}\nOwner: ${who}\nCreated: ${fmtWhen(folder.createdAt)}\nModified: ${fmtWhen(folder.updatedAt)}`;
+  const run = (fn) => () => { setMenu(null); fn(folder); };
+  const runMove = (folderId) => () => { setMoveMenu(null); setMenu(null); actions.moveFolder?.(folder.id, folderId); };
+  const isSelected = false; // FolderCard doesn't support selection for now
+  const toggle = (e) => { e.stopPropagation(); /* onSelect(folder.id); */ }; // Not implementing folder selection yet
+
   return (
     <div className={`document-card folder-card ${layout === 'list' ? 'list-card' : ''}`}>
       <button type="button" className="doc-open" onClick={() => onOpen(folder)} title={path || folder.name}>
@@ -68,12 +79,36 @@ function FolderCard({ folder, layout, docCount, subCount, path, onOpen }) {
         <div className="doc-card-body">
           <div className="doc-card-title"><b>{folder.name}</b></div>
           <div className="doc-card-meta">
-            <span>{plural(docCount, 'document')}</span>
-            {subCount > 0 && <><span className="meta-dot" /><span>{plural(subCount, 'folder')}</span></>}
-            {path && path !== folder.name && <><span className="meta-dot" /><span>{path}</span></>}
+            <Avatar id={folder.ownerId} name={who} size={19} />
+            <span>{who}</span>
+            <span className="meta-dot" /><span>{fmtWhen(folder.updatedAt)}</span>
           </div>
         </div>
       </button>
+      <button type="button" className="bare-icon" title="More actions" aria-label={`More actions for ${folder.name}`} aria-expanded={menuOpen} onClick={(e) => { e.stopPropagation(); setMenu(menuOpen ? null : folder.id); setMoveMenu(null); }}><MoreHorizontal size={15} /></button>
+      {menuOpen && folder.id === menuOpen && (
+        <div className="doc-popover" role="menu" onClick={(e) => e.stopPropagation()}>
+          <button type="button" role="menuitem" onClick={run(actions.renameFolder)}><Pencil width={14} height={14} /> Rename</button>
+          <button type="button" role="menuitem" onClick={() => { setMenu(null); setMoveMenu(folder.id); }}><Folder size={14} /> Move to...</button>
+          <button type="button" role="menuitem" className="danger" onClick={run(actions.deleteFolder)}><Trash2 size={14} /> Delete</button>
+        </div>
+      )}
+      {moveMenuOpen && folder.id === moveMenuOpen && (
+        <div className="doc-popover move-menu" role="menu" onClick={(e) => e.stopPropagation()}>
+          <div className="menu-title">Move to…</div>
+          {folder.parentId && (
+            <button type="button" role="menuitem" onClick={() => { runMove(null); }}><Home size={13} /> Home (no folder)</button>
+          )}
+          {actions.folderOptions
+            .filter((f) => f.id !== folder.id && !actions.descendantIds(folders, folder.id).includes(f.id))
+            .map((f) => (
+              <button key={f.id} type="button" role="menuitem" onClick={() => { runMove(f.id); }}><Folder size={13} /> {f.label}</button>
+            ))}
+          {actions.folderOptions
+            .filter((f) => f.id !== folder.id && !actions.descendantIds(folders, folder.id).includes(f.id))
+            .length === 0 && !folder.parentId && <div className="menu-empty">No folders yet. Use “New folder” on the Home page first.</div>}
+        </div>
+      )}
     </div>
   );
 }
@@ -158,7 +193,7 @@ function DocumentCard({ doc, layout, inTrash, menuOpen, setMenu, a, selected, on
 
 // The "documents" page: search, sort, type filter, folders, grid / list, and a card per document.
 // `docs` is null while loading. `actions` = {open, star, share, duplicate, details, trash, restore, purge, moveToFolder}.
-export default function Workspace({ view, docs, trash, onNew, actions }) {
+export default function Workspace({ view, docs, trash, folders, foldersLoaded, onNew, actions }) {
   const inTrash = view === 'trash';
   const inHome = !inTrash && view === 'all';
   const source = inTrash ? trash : docs;
@@ -171,8 +206,6 @@ export default function Workspace({ view, docs, trash, onNew, actions }) {
   const [menu, setMenu] = useState(null);
   const [moveMenu, setMoveMenu] = useState(null); // doc id whose "move to folder" list is open, or 'bulk'
   const [selected, setSelected] = useState(() => new Set());
-  const [folders, setFolders] = useState([]);
-  const [foldersLoaded, setFoldersLoaded] = useState(false);
   const [currentId, setCurrentId] = useState(readFolder);
   const [found, setFound] = useState({ q: '', ids: null }); // ids the server found for `q` (content search)
   const [creating, setCreating] = useState(false);
@@ -184,14 +217,6 @@ export default function Workspace({ view, docs, trash, onNew, actions }) {
   const searching = q.length > 0;
 
   const setCurrent = (id) => { setCurrentId(id); writeFolder(id); };
-
-  useEffect(() => {
-    let live = true;
-    api.listFolders()
-      .then((fs) => { if (live) { setFolders(fs || []); setFoldersLoaded(true); } })
-      .catch(() => { if (live) setFoldersLoaded(true); });
-    return () => { live = false; };
-  }, []);
 
   // A remembered folder that no longer exists sends you back to Home.
   useEffect(() => {
@@ -445,6 +470,11 @@ export default function Workspace({ view, docs, trash, onNew, actions }) {
               subCount={childFolders(folders, f.id).length}
               path={searching ? folderLabel(folders, f.id) : ''}
               onOpen={openFolder}
+              menuOpen={menu === f.id}
+              setMenu={setMenu}
+              moveMenuOpen={moveMenu === f.id}
+              setMoveMenu={setMoveMenu}
+              actions={{ ...actions, userId: me?.id, folders, descendantIds }}
             />
           ))}
           {docsShown.map((d) => (

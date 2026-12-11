@@ -17,6 +17,15 @@ public interface DocumentCommentRepository extends JpaRepository<DocumentComment
       """)
   List<DocumentComment> findTopLevelByDocument(@Param("documentId") UUID documentId);
 
+  /** Newest comment or reply activity per document: rows of [documentId, Instant]. */
+  @Query(
+      """
+      select c.documentId, max(c.updatedAt) from DocumentComment c
+      where c.documentId in :documentIds
+      group by c.documentId
+      """)
+  List<Object[]> findLastActivity(@Param("documentIds") List<UUID> documentIds);
+
   /** Replies to a comment, oldest first. */
   @Query(
       """

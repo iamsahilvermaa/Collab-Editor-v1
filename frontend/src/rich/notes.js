@@ -13,10 +13,35 @@ export function collectNotes(doc) {
   return out;
 }
 
+export function collectEndnotes(doc) {
+  const out = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'endnote') out.push({ pos, text: node.attrs.text || '' });
+    return true;
+  });
+  return out;
+}
+
+/** Collect all bookmarks in the document. */
+export function collectBookmarks(doc) {
+  const out = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name === 'bookmark') out.push({ name: node.attrs.name || '' });
+    return true;
+  });
+  return out;
+}
+
 /** The notes as HTML for the printout (same order as the numbers in the text). */
 export function notesHtml(notes) {
   if (!notes.length) return '';
   return `<section class="notes"><h2>Notes</h2><ol>${notes.map((n) => `<li>${esc(n.text)}</li>`).join('')}</ol></section>`;
+}
+
+/** The endnotes as HTML for the end of the document. */
+export function endnotesHtml(notes) {
+  if (!notes.length) return '';
+  return `<section class="endnotes"><h2>Endnotes</h2><ol>${notes.map((n) => `<li>${esc(n.text)}</li>`).join('')}</ol></section>`;
 }
 
 // ---- citations ---------------------------------------------------------------------------------------

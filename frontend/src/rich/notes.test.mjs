@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { bibliographyContent, citationLabel, collectCitations, collectNotes, findBibliography, formatReference, notesHtml } from './notes.js';
+import { bibliographyContent, citationLabel, collectBookmarks, collectCitations, collectNotes, findBibliography, formatReference, notesHtml } from './notes.js';
 
 // A tiny stand-in for a ProseMirror document.
 const node = (type, attrs = {}, size = 2) => ({ type: { name: type }, attrs, nodeSize: size });
@@ -32,6 +32,10 @@ assert.equal(content.length, 3);
 assert.equal(content[0].attrs.docStyle, 'bibtitle');
 assert.equal(content[1].attrs.docStyle, 'bib');
 assert.equal(content[1].content[0].text, 'Adams, B (2021). A.');
+
+// Collect bookmarks
+const bookmarks = collectBookmarks(doc([[node('bookmark', { name: 'first' }), 2], [node('text'), 5], [node('bookmark', { name: 'second' }), 9]]));
+assert.deepEqual(bookmarks, [{ name: 'first' }, { name: 'second' }]);
 
 // Finding an earlier reference list
 const p = (style, size) => node('paragraph', { docStyle: style }, size);

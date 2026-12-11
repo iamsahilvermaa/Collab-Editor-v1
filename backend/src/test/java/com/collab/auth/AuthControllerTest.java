@@ -30,11 +30,15 @@ class AuthControllerTest {
 
   @MockitoBean AuthService authService;
   @MockitoBean JwtService jwtService;
+  @MockitoBean com.collab.user.UserRepository users;
 
   @Test
-  void signupWithValidInputReturns201AndToken() throws Exception {
+  void signupWithValidInputReturns201WithoutToken() throws Exception {
     var user = new UserResponse(ID, "sahil@example.com", "Sahil");
-    when(authService.signup(any())).thenReturn(AuthResponse.bearer("tok", 3600, user));
+    when(authService.signup(any()))
+        .thenReturn(
+            AuthResponse.pendingVerification(
+                new UserResponse(ID, user.email(), user.displayName(), false, false)));
 
     mockMvc
         .perform(
@@ -45,7 +49,8 @@ class AuthControllerTest {
                     {"email":"sahil@example.com","displayName":"Sahil","password":"Secret@123"}
                     """))
         .andExpect(status().isCreated())
-        .andExpect(jsonPath("$.token").value("tok"))
+        .andExpect(jsonPath("$.token").doesNotExist())
+        .andExpect(jsonPath("$.user.emailVerified").value(false))
         .andExpect(jsonPath("$.tokenType").value("Bearer"))
         .andExpect(jsonPath("$.user.email").value("sahil@example.com"));
   }
@@ -114,6 +119,9 @@ class AuthControllerTest {
   void meWithValidTokenReturnsUser() throws Exception {
     var authUser = new AuthUser(ID, "sahil@example.com");
     when(jwtService.parse("good")).thenReturn(Optional.of(authUser));
+    var verified = new com.collab.user.User(authUser.email(), "Test", "hash");
+    verified.setEmailVerified(true);
+    when(users.findById(authUser.id())).thenReturn(Optional.of(verified));
     when(authService.getUser(authUser))
         .thenReturn(new UserResponse(ID, "sahil@example.com", "Sahil"));
 
@@ -122,5 +130,45 @@ class AuthControllerTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.email").value("sahil@example.com"))
         .andExpect(jsonPath("$.displayName").value("Sahil"));
+  }
+
+  @Test
+  void verifyEmailWithoutPasswordRejected() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"some-token\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void forgotEmailDoesNotReturnAccountIdentity() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/forgot-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"recovery@example.com\"}"))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void unverifiedUserCannotUseExistingJwt() throws Exception {
+    when(jwtService.parse("good")).thenReturn(Optional.of(new AuthUser(ID, "sahil@example.com")));
+    when(users.findById(ID))
+        .thenReturn(Optional.of(new com.collab.user.User("sahil@example.com", "Test", "hash")));
+    mockMvc
+        .perform(get("/api/auth/me").header("Authorization", "Bearer good"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void recoverySetupRequiresLogin() throws Exception {
+    mockMvc
+        .perform(
+            post("/api/auth/recovery-email/start")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"recovery@example.com\",\"password\":\"Secret@123\"}"))
+        .andExpect(status().isUnauthorized());
   }
 }

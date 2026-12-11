@@ -1,5 +1,6 @@
 package com.collab.auth;
 
+import com.collab.user.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,8 +19,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
   private final JwtService jwtService;
 
-  public JwtAuthFilter(JwtService jwtService) {
+  private final UserRepository users;
+
+  public JwtAuthFilter(JwtService jwtService, UserRepository users) {
     this.jwtService = jwtService;
+    this.users = users;
   }
 
   @Override
@@ -30,6 +34,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     if (header != null && header.startsWith(BEARER)) {
       jwtService
           .parse(header.substring(BEARER.length()))
+          .filter(user -> users.findById(user.id()).map(u -> u.isEmailVerified()).orElse(false))
           .ifPresent(
               user -> {
                 var auth = new UsernamePasswordAuthenticationToken(user, null, List.of());

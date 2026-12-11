@@ -19,6 +19,7 @@ import FontFamily from '@tiptap/extension-font-family';
 import Subscript from '@tiptap/extension-subscript';
 import Superscript from '@tiptap/extension-superscript';
 import Placeholder from '@tiptap/extension-placeholder';
+
 import { ALIGN_CSS } from '../editing/format.js';
 import { makeSlugger } from '../editing/textutil.js';
 import { Search } from './find.js';
@@ -87,6 +88,21 @@ export const BlockStyle = Extension.create({
           parseHTML: (el) => el.getAttribute('data-keep-next') === '1',
           renderHTML: (a) => (a.keepNext ? { 'data-keep-next': '1' } : {}),
         },
+        preventPageBreakInside: {
+          default: false,
+          parseHTML: (el) => el.getAttribute('data-prevent-page-break-inside') === '1',
+          renderHTML: (a) => (a.preventPageBreakInside ? { 'data-prevent-page-break-inside': '1' } : {}),
+        },
+        marginTop: {
+          default: null,
+          parseHTML: (el) => el.style.marginTop || null,
+          renderHTML: (a) => (a.marginTop ? { style: `margin-top:${a.marginTop}` } : {}),
+        },
+        marginBottom: {
+          default: null,
+          parseHTML: (el) => el.style.marginBottom || null,
+          renderHTML: (a) => (a.marginBottom ? { style: `margin-bottom:${a.marginBottom}` } : {}),
+        },
         firstLine: {
           default: false,
           parseHTML: (el) => el.getAttribute('data-first-line') === '1',
@@ -112,6 +128,9 @@ export const BlockStyle = Extension.create({
       setFirstLine: (value) => ({ commands }) => BLOCKS.map((t) => commands.updateAttributes(t, { firstLine: !!value })).some(Boolean),
       setDocStyle: (value) => ({ commands }) => commands.updateAttributes('paragraph', { docStyle: value || null }),
       setDirection: (value) => ({ commands }) => BLOCKS.map((t) => commands.updateAttributes(t, { dir: value })).some(Boolean),
+      setPreventPageBreakInside: (value) => ({ commands }) => BLOCKS.map((t) => commands.updateAttributes(t, { preventPageBreakInside: !!value })).some(Boolean),
+      setMarginTop: (value) => ({ commands }) => BLOCKS.map((t) => commands.updateAttributes(t, { marginTop: value })).some(Boolean),
+      setMarginBottom: (value) => ({ commands }) => BLOCKS.map((t) => commands.updateAttributes(t, { marginBottom: value })).some(Boolean),
       changeIndent: (delta, key = 'indent') => ({ state, tr, dispatch }) => {
         let changed = false;
         state.doc.nodesBetween(state.selection.from, state.selection.to, (node, pos) => {
@@ -221,7 +240,7 @@ const RichImage = Image.configure({ inline: false, allowBase64: true }).extend({
 // `history: false` when Yjs is on: Yjs keeps its own undo history, one per person.
 export function buildExtensions({ history = true } = {}) {
   return [
-    StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, history: history ? {} : false }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, codeBlock: { HTMLAttributes: { class: 'code-block' } }, history: history ? {} : false }),
     ...PAGE_EXTENSIONS,
     Underline,
     Subscript,

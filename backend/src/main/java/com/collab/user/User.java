@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@org.hibernate.annotations.DynamicUpdate
 @Table(name = "users")
 public class User {
 
@@ -31,7 +32,7 @@ public class User {
 
   // ---- Batch 2: email verification ----
   @Column(name = "email_verified", nullable = false)
-  private boolean emailVerified = true;
+  private boolean emailVerified = false;
 
   @Column(name = "verify_token_hash")
   private String verifyTokenHash;
@@ -41,6 +42,28 @@ public class User {
 
   @Column(name = "verify_sent_at")
   private Instant verifySentAt;
+
+  @Column(name = "recovery_email")
+  private String recoveryEmail;
+
+  @Column(name = "pending_recovery_email")
+  private String pendingRecoveryEmail;
+
+  @Column(name = "recovery_token_hash")
+  private String recoveryTokenHash;
+
+  @Column(name = "recovery_expires_at")
+  private Instant recoveryExpiresAt;
+
+  @Column(name = "recovery_sent_at")
+  private Instant recoverySentAt;
+
+  @Column(name = "recovery_reminder_at")
+  private Instant recoveryReminderAt;
+
+  public String getRecoveryEmail() {
+    return recoveryEmail;
+  }
 
   // ---- Batch 2: two-step verification ----
   @Column(name = "totp_secret")

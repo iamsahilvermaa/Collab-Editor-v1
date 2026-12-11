@@ -21,6 +21,7 @@ class PingControllerTest {
 
   // SecurityConfig needs JwtService; not needed in this test
   @MockitoBean JwtService jwtService;
+  @MockitoBean com.collab.user.UserRepository users;
 
   @Test
   void pingReturnsOkWithoutLogin() throws Exception {

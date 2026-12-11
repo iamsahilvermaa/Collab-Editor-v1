@@ -43,6 +43,7 @@ public class JwtService {
     return Jwts.builder()
         .subject(userId.toString())
         .claim("email", email)
+        .claim("emailProofVersion", 2)
         .issuedAt(Date.from(now))
         .expiration(Date.from(now.plus(expiry)))
         .signWith(key)
@@ -53,6 +54,8 @@ public class JwtService {
   public Optional<AuthUser> parse(String token) {
     try {
       Claims claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
+      if (!Integer.valueOf(2).equals(claims.get("emailProofVersion", Integer.class)))
+        return Optional.empty();
       Date exp = claims.getExpiration();
       return Optional.of(
           new AuthUser(

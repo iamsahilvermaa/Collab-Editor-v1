@@ -25,7 +25,18 @@ public final class AccountDtos {
 
   public record TwoFactorDisableRequest(@NotBlank String password, @NotBlank String code) {}
 
-  public record VerifyEmailRequest(@NotBlank String token) {}
+  public record VerifyEmailRequest(
+      @NotBlank @Size(max = 128) String token,
+      @NotBlank @Size(min = 8, max = 72) @StrongPassword String password) {}
 
-  public record ResendVerificationRequest(@NotBlank @Email String email) {}
+  public record ResendVerificationRequest(@NotBlank @Email @Size(max = 255) String email) {}
+
+  public record StartRecoveryRequest(
+      @NotBlank @Email @Size(max = 255) String email,
+      @NotBlank @Size(max = 72) String password,
+      @Size(max = 64) String code) {}
+
+  public record ConfirmRecoveryRequest(@NotBlank @Size(max = 128) String token) {}
+
+  public record ForgotEmailRequest(@NotBlank @Email @Size(max = 255) String email) {}
 }

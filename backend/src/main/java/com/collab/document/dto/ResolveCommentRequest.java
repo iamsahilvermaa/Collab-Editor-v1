@@ -1,4 +1,3 @@
 package com.collab.document.dto;
 
-public record ResolveCommentRequest(
-    boolean resolved) {}
+public record ResolveCommentRequest(boolean resolved) {}

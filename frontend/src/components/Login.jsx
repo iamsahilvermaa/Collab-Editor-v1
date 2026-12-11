@@ -12,10 +12,12 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
 //   verify - "check your email" after sign-up, with a resend button
 // A text file dropped on the picture is handed to the app, which imports it as a new document once
 // the person is signed in (onLogin(token, file)).
-export default function Login({ onLogin }) {
-  const [mode, setMode] = useState('login');
+export default function Login({ onLogin, verificationToken, onVerificationDone }) {
+  const [mode, setMode] = useState(verificationToken ? 'activate' : 'login');
   const [step, setStep] = useState('email'); // email | password (login and signup only)
   const [email, setEmail] = useState('');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -77,11 +79,31 @@ export default function Login({ onLogin }) {
 
   const reset = (nextMode = 'login') => { setMode(nextMode); setStep('email'); setPassword(''); setCode(''); setError(''); setInfo(''); };
 
-  const heading = mode === 'verify' ? 'Check your email'
+  const activate = async (e) => {
+    e.preventDefault(); setError(''); setInfo('');
+    if (!isStrongPassword(password) || password !== confirmPassword) { setError('Choose a strong password and repeat it exactly.'); return; }
+    setBusy(true);
+    try {
+      await api.verifyEmail(verificationToken, password);
+      reset('login'); setConfirmPassword(''); onVerificationDone();
+      setInfo('Email verified. Sign in with the password you just chose.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+  const recover = async (e) => {
+    e.preventDefault(); setBusy(true); setError(''); setInfo('');
+    try {
+      await api.forgotEmail(recoveryEmail.trim());
+      setInfo('If a verified recovery address matches, we will send a sign-in email reminder. Check your inbox and Spam.');
+    } catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+
+  const heading = mode === 'activate' ? 'Verify your email' : mode === 'forgot' ? 'Forgot your email?' : mode === 'verify'  ? 'Check your email'
     : mode === 'code' ? 'Two-step verification'
       : signup ? 'Create your account'
         : step === 'email' ? 'Welcome back' : 'Almost there';
-  const subtitle = mode === 'verify' ? `We sent a verification link to ${email.trim() || 'your email'}. Open it to activate your account, then sign in.`
+  const subtitle = mode === 'activate' ? 'Choose your password to prove you control this mailbox. Then sign in normally.' : mode === 'forgot' ? 'Enter the secondary email you previously verified in your account settings.' : mode === 'verify' ? `Check ${email.trim() || 'your email'} for the verification link. Open it and choose your password before signing in.`
     : mode === 'code' ? `Signing in as ${email.trim()}.`
       : step === 'email' ? (signup ? 'Start writing with your team in a calm, shared workspace.' : 'Sign in to continue to your collaborative workspace.')
         : `Continue as ${email.trim()}.`;
@@ -140,7 +162,27 @@ export default function Login({ onLogin }) {
           <h1>{heading}</h1>
           <p className="login-subtitle">{subtitle}</p>
 
-          {mode === 'verify' ? (
+          {mode === 'activate' ? (
+            <form className="login-form" onSubmit={activate}>
+              <label htmlFor="activate-password">Choose password</label>
+              <div className="login-input-wrap"><Lock size={17} /><input id="activate-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} required maxLength={72} /></div>
+              <PasswordRules value={password} />
+              <label htmlFor="activate-again">Confirm password</label>
+              <div className="login-input-wrap"><Lock size={17} /><input id="activate-again" type="password" autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} required maxLength={72} /></div>
+              {error && <div className="login-error" role="alert">{error}</div>}
+              <button className="login-continue" disabled={busy}>{busy ? 'Verifying…' : 'Verify email'}</button>
+              <button type="button" className="login-link" onClick={() => { reset('login'); onVerificationDone(); }}>Back to sign in / request another link</button>
+            </form>
+          ) : mode === 'forgot' ? (
+            <form className="login-form" onSubmit={recover}>
+              <label htmlFor="recovery-email">Verified recovery email</label>
+              <div className="login-input-wrap"><Mail size={17} /><input id="recovery-email" type="email" autoComplete="email" required maxLength={255} value={recoveryEmail} onChange={e => setRecoveryEmail(e.target.value)} /></div>
+              {info && <div className="login-ok">{info}</div>}
+              {error && <div className="login-error" role="alert">{error}</div>}
+              <button className="login-continue" disabled={busy}>{busy ? 'Sending…' : 'Send email reminder'}</button>
+              <button type="button" className="login-link" onClick={() => reset('login')}>Back to sign in</button>
+            </form>
+          ) : mode === 'verify' ? (
             <div className="login-form">
               {info && <div className="login-ok">{info}</div>}
               {error && <div className="login-error">{error}</div>}
@@ -165,9 +207,9 @@ export default function Login({ onLogin }) {
 
               {step === 'password' && signup && (
                 <>
-                  <label htmlFor="login-name" className="password-label">Name <span className="login-optional">(optional)</span></label>
+                  <label htmlFor="login-name" className="password-label">Name</label>
                   <div className="login-input-wrap">
-                    <input id="login-name" value={name} autoComplete="name" placeholder="How should teammates see you?" maxLength={50} onChange={(e) => setName(e.target.value)} />
+                    <input id="login-name" required minLength={2} value={name} autoComplete="name" placeholder="How should teammates see you?" maxLength={50} onChange={(e) => setName(e.target.value)} />
                   </div>
                 </>
               )}
@@ -205,6 +247,7 @@ export default function Login({ onLogin }) {
               {info && <div className="login-ok">{info}</div>}
               {error && <div className="login-error" role="alert">{error}</div>}
               <button className="login-continue" type="submit" disabled={busy}>{busy ? 'One moment…' : submitLabel} <ArrowRight size={16} /></button>
+              {mode === 'login' && <button type="button" className="login-link" onClick={() => reset('forgot')}>Forgot email ID?</button>}
               {mode === 'code'
                 ? <button type="button" className="login-link" onClick={() => reset('login')}>Use a different account</button>
                 : (

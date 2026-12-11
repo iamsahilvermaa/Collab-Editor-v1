@@ -11,8 +11,9 @@ import PageSetupModal from './PageSetupModal.jsx';
 import PromptModal from './PromptModal.jsx';
 import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
 import PointerLayer from '../rich/PointerLayer.jsx';
-import { collectNotes, insertOrUpdateBibliography, notesHtml } from '../rich/notes.js';
-import { paperStyle } from '../rich/pageSetup.js';
+import { collectNotes, collectEndnotes, collectBookmarks, insertOrUpdateBibliography, notesHtml, endnotesHtml } from '../rich/notes.js';
+import { customStyleCss, paperStyle } from '../rich/pageSetup.js';
+import SectionModal from './SectionModal.jsx';
 import { usePageSetup } from '../rich/usePageSetup.js';
 import Dock from '../rich/Dock.jsx';
 import RichEditor from '../rich/RichEditor.jsx';
@@ -54,18 +55,28 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [seed, setSeed] = useState({ state: 'loading', html: null }); // stored HTML of the page, for documents that predate Yjs
   const [ready, setReady] = useState(false); // page, identity and stored copy are all here: typing is allowed (also while offline later)
   const [pageHtml, setPageHtml] = useState(''); // the page as HTML, slightly behind typing (outline, counts, version compare)
+  const [yjs, setYjs] = useState(null); // the YjsProvider of the open connection (null until connected)
+  const [richEditor, setRichEditor] = useState(null); // the TipTap editor instance, once RichEditor has mounted
+  const [dialog, setDialog] = useState(null); // { type: 'link', info } while the link dialog is open
+  const [richFind, setRichFind] = useState(null); // { replace } while find / replace is open
+  const paperRef = useRef(null); // the page element, for the pointer layer
   const [typingNames, setTypingNames] = useState([]);
   const [events, setEvents] = useState([]);
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1020); // overlay on narrow screens, so start closed there
   const [tab, setTab] = useState('versions');
   const [menuOpen, setMenuOpen] = useState(false); // the "more" menu next to the title
   const [view, setView] = useState(loadView); // font, size, zoom, spacing, alignment: only for this browser
-  const [richFind, setRichFind] = useState(null); // find and replace card: null | { replace }
-  const [richEditor, setRichEditor] = useState(null);
-  const paperRef = useRef(null); // the page: other people's mouse pointers are placed relative to it
-  const [dialog, setDialog] = useState(null); // link dialog: {type, info}
-  const [yjs, setYjs] = useState(null);
-
+  const [printPreview, setPrintPreview] = useState(null); // { html }
+  const buildPrintHtml = () => buildPrintDocument({
+    title: doc.title || 'Document',
+    html: (richRef.current?.getHTML() || '') + (richEditor ? notesHtml(collectNotes(richEditor.state.doc)) + endnotesHtml(collectEndnotes(richEditor.state.doc)) : ''),
+    setup: pageSetup,
+    page: pageCss(view),
+    font: fontCss(view),
+    dir: view.dir,
+  });
+  const openPrintPreview = () => { try { setPrintPreview({ html: buildPrintHtml() }); } catch (e) { toast('Print preview failed', 'warn'); } };
+  const closePrintPreview = () => setPrintPreview(null);
   const richRef = useRef(null);
   const tokenRef = useRef(token);
   tokenRef.current = token;
@@ -107,7 +118,13 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [pageSetup, updatePageSetup] = usePageSetup(yjs);
   const [layoutDialog, setLayoutDialog] = useState(null); // 'pageSetup' | 'footnote' | 'citation'
   const insertSpecial = (kind) => {
-    if (kind === 'pageSetup' || kind === 'footnote' || kind === 'citation') { setLayoutDialog(kind); return; }
+    if (kind === 'section') {
+      if (readOnly) { toast?.('You can only look at this document.', 'warn'); return; }
+      setLayoutDialog('section');
+      return;
+    }
+    if (kind === 'pageSetup' || kind === 'footnote' || kind === 'endnote' || kind === 'citation' || kind === 'equation' || kind === 'attachment') { setLayoutDialog(kind); return; }
+    if (kind === 'bookmark') { setDialog({ type: 'bookmark' }); return; }
     if (readOnly) { toast?.('You can only look at this document.', 'warn'); return; }
     if (kind === 'bibliography' && richEditor) {
       const r = insertOrUpdateBibliography(richEditor);
@@ -116,6 +133,21 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
       const f = pageSetup.footer || '';
       if (!f.includes('{page}')) updatePageSetup({ footer: f ? `${f} | {page}` : 'Page {page} of {pages}' });
       toast?.('Page numbers are in the footer. They show when you print or save as PDF.', 'ok');
+    }
+  };
+
+  const addComment = async () => {
+    if (readOnly) { toast?.('You can only look at this document.', 'warn'); return; }
+    const text = window.prompt('Enter your comment:');
+    if (text && text.trim()) {
+      try {
+        const comment = await api.addComment(doc.id, { text: text.trim() });
+        toast?.('Comment added', 'ok');
+        // Optionally, we could focus on the comment in the side panel or refresh the comments list
+        // For now, the comment will be visible in the CommentsPanel side panel
+      } catch (err) {
+        toast?.(err.message || 'Failed to add comment', 'warn');
+      }
     }
   };
 
@@ -325,18 +357,27 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
     setDialog({ type: 'link', info: { existing: !!href, label, url: href } });
   };
 
-  const applyRichLink = ({ label, url }) => {
-    const href = safeHref(url);
+  const applyRichLink = (data) => {
     setDialog(null);
-    if (!href || !richEditor) { toast('That address is not allowed for a link.', 'warn'); return; }
-    const chain = richEditor.chain().focus();
-    const hadLink = richEditor.isActive('link');
-    const { empty } = richEditor.state.selection;
-    const linked = (t) => ({ type: 'text', text: t, marks: [{ type: 'link', attrs: { href } }] });
-    if (hadLink && label.trim()) chain.extendMarkRange('link').insertContent(linked(label.trim())).run();
-    else if (hadLink) chain.extendMarkRange('link').setLink({ href }).run();
-    else if (empty) chain.insertContent(linked(label.trim() || href)).run();
-    else chain.setLink({ href }).run();
+    if (!richEditor) { return; }
+
+    if (dialog.type === 'link') {
+      const { label, url } = data;
+      const href = safeHref(url);
+      if (!href) { toast('That address is not allowed for a link.', 'warn'); return; }
+      const chain = richEditor.chain().focus();
+      const hadLink = richEditor.isActive('link');
+      const { empty } = richEditor.state.selection;
+      const linked = (t) => ({ type: 'text', text: t, marks: [{ type: 'link', attrs: { href } }] });
+      if (hadLink && label.trim()) chain.extendMarkRange('link').insertContent(linked(label.trim())).run();
+      else if (hadLink) chain.extendMarkRange('link').setLink({ href }).run();
+      else if (empty) chain.insertContent(linked(label.trim() || href)).run();
+      else chain.setLink({ href }).run();
+    } else if (dialog.type === 'bookmark') {
+      const { name } = data;
+      if (!name || !name.trim()) { toast('Bookmark name cannot be empty', 'warn'); return; }
+      richEditor.chain().focus().insertBookmark(name.trim()).run();
+    }
   };
 
   const removeRichLink = () => {
@@ -353,7 +394,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
     d.open();
     d.write(buildPrintDocument({
       title: doc.title || 'Document',
-      html: (richRef.current?.getHTML() || '') + (richEditor ? notesHtml(collectNotes(richEditor.state.doc)) : ''),
+      html: (richRef.current?.getHTML() || '') + (richEditor ? notesHtml(collectNotes(richEditor.state.doc)) + endnotesHtml(collectEndnotes(richEditor.state.doc)) : ''),
       setup: pageSetup,
       page: pageCss(view),
       font: fontCss(view),
@@ -450,6 +491,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                 <div className="doc-popover" role="menu" onClick={(e) => e.stopPropagation()}>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); copy(); }}><Copy size={14} /> Copy all text</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); download(); }}><Download size={14} /> Download as .txt</button>
+                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openPrintPreview(); }}><Printer size={14} /> Print preview</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); printDocument(); }}><Printer size={14} /> Print</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setLayoutDialog('pageSetup'); }}><Pencil width={14} height={14} /> Page setup</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(doc); }}><Copy size={14} /> Make a copy</button>
@@ -508,7 +550,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                   onClose={() => { setRichFind(null); richRef.current?.focus(); }}
                 />
               )}
-              <div ref={paperRef} className="paper text-paper rich-paper sized" style={{ ...viewStyle(view), ...paperStyle(pageSetup) }} data-watermark={pageSetup.watermark || undefined}>
+              <style>{customStyleCss(pageSetup, { scope: '.rich-content ' })}</style>
+              <div ref={paperRef} className="paper text-paper rich-paper sized" style={{ ...viewStyle(view), ...paperStyle(pageSetup, view.zoom) }} data-watermark={pageSetup.watermark || undefined}>
                 <PageBand text={pageSetup.diffFirst ? pageSetup.headerFirst : pageSetup.header} />
                 {yjsCollab && (
                   <RichEditor
@@ -534,10 +577,12 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
               <Dock
                 editor={richEditor}
                 canEdit={!readOnly}
-                pageId={view.page}
-                onPage={(id) => changeView({ page: id })}
+                styles={pageSetup.customStyles}
+                pageColor={pageSetup.pageColor}
+                onPage={(color) => { if (!updatePageSetup({ pageColor: color })) toast?.('You can only change the page color when you can edit.', 'info'); }}
                 onLink={openRichLink}
                 onInsert={insertSpecial}
+                onAddComment={addComment}
                 toast={toast}
               />
             </div>
@@ -576,13 +621,28 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
         <LinkModal
           mode={dialog.type}
           initial={dialog.info}
-          headings={[]}
-          bookmarks={[]}
+          headings={headings}
+          bookmarks={richEditor ? collectBookmarks(richEditor.state.doc) : []}
           onApply={applyRichLink}
           onRemove={removeRichLink}
           onClose={() => { setDialog(null); richRef.current?.focus(); }}
         />
       )}
+      {layoutDialog === 'section' && richEditor && (() => {
+        const editingSection = richEditor.isActive('pageBreak') && richEditor.getAttributes('pageBreak').kind === 'section';
+        return (
+          <SectionModal
+            editing={editingSection}
+            initial={editingSection ? richEditor.getAttributes('pageBreak') : {}}
+            onApply={(layout) => {
+              const chain = richEditor.chain().focus();
+              (editingSection ? chain.setSectionLayout(layout) : chain.insertPageBreak('section', layout)).run();
+              setLayoutDialog(null);
+            }}
+            onClose={() => setLayoutDialog(null)}
+          />
+        );
+      })()}
       {layoutDialog === 'pageSetup' && (
         <PageSetupModal
           setup={pageSetup}
@@ -600,6 +660,46 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
           onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
         />
       )}
+      {layoutDialog === 'endnote' && (
+        <PromptModal
+          title="Insert endnote"
+          subtitle="The note is numbered in the text and listed at the end of the document."
+          fields={[{ key: 'text', label: 'Note', multiline: true, required: true, placeholder: 'What the reader should know…' }]}
+          onSubmit={({ text }) => { richEditor?.chain().focus().insertEndnote(text.trim()).run(); setLayoutDialog(null); }}
+          onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
+        />
+      )}
+      {layoutDialog === 'equation' && (
+        <PromptModal
+          title="Insert equation"
+          subtitle="Enter a LaTeX expression, for example <code>E = mc^2</code> or <code>\\int_a^b f(x) , dx</code>."
+          fields={[{ key: 'latex', label: 'LaTeX', multiline: true, required: true, placeholder: 'E = mc^2' }]}
+          onSubmit={({ latex }) => { richEditor?.chain().focus().insertEquation(latex.trim()).run(); setLayoutDialog(null); }}
+          onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
+        />
+      )}
+      {layoutDialog === 'attachment' && (
+        <PromptModal
+          title="Insert attachment"
+          subtitle="Attach a file to the document (stored as a data URL)."
+          fields={[
+            { key: 'name', label: 'File name', required: true, placeholder: 'document.pdf' },
+            { key: 'src', label: 'Data URL', required: true, placeholder: 'data:application/pdf;base64,...', multiline: true },
+            { key: 'size', label: 'Size (bytes)', placeholder: '12345' },
+            { key: 'type', label: 'Type', placeholder: 'application/pdf' },
+          ]}
+          onSubmit={(a) => {
+            richEditor?.chain().focus().insertAttachment({
+              name: a.name.trim(),
+              size: a.size.trim() || '0',
+              type: a.type.trim(),
+              src: a.src.trim(),
+            }).run();
+            setLayoutDialog(null);
+          }}
+          onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
+        />
+      )}
       {layoutDialog === 'citation' && (
         <PromptModal
           title="Insert citation"
@@ -613,6 +713,23 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
           onSubmit={(c) => { richEditor?.chain().focus().insertCitation({ author: c.author.trim(), year: c.year.trim(), title: c.title.trim(), source: c.source.trim() }).run(); setLayoutDialog(null); }}
           onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
         />
+      )}
+      {printPreview && (
+        <div className="modal-backdrop" onClick={closePrintPreview}>
+          <div className="modal" style={{ width: 'min(1000px, 96vw)', height: '90vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Print preview</h2>
+              <button type="button" onClick={closePrintPreview} className="bare-icon"><span>×</span></button>
+            </div>
+            <div style={{ flex: 1, border: '1px solid var(--line2)', borderRadius: '8px', overflow: 'hidden' }}>
+              <iframe srcDoc={printPreview.html} style={{ width: '100%', height: '100%', border: '0' }} title="Print preview" />
+            </div>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '12px' }}>
+              <button type="button" className="chip" onClick={closePrintPreview}>Close</button>
+              <button type="button" className="primary-btn" onClick={() => { const w = window.open(); if (w) { w.document.write(printPreview.html); w.document.close(); w.focus(); w.print(); } closePrintPreview(); }}>Print</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

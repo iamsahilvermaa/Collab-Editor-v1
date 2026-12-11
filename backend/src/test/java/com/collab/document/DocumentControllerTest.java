@@ -15,6 +15,7 @@ import com.collab.auth.AuthUser;
 import com.collab.auth.JwtService;
 import com.collab.config.SecurityConfig;
 import com.collab.document.dto.DocumentResponse;
+import com.collab.document.dto.FolderResponse;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -40,15 +41,33 @@ class DocumentControllerTest {
 
   @MockitoBean DocumentService documentService;
   @MockitoBean JwtService jwtService;
+  @MockitoBean com.collab.user.UserRepository users;
 
   @BeforeEach
   void setUp() {
     when(jwtService.parse("good")).thenReturn(Optional.of(USER));
+    var verified = new com.collab.user.User(USER.email(), "Test", "hash");
+    verified.setEmailVerified(true);
+    when(users.findById(USER.id())).thenReturn(Optional.of(verified));
   }
 
   private static DocumentResponse sample() {
     Instant now = Instant.parse("2026-10-10T12:00:00Z");
-    return new DocumentResponse(DOC_ID, "My doc", "", "Hello", USER_ID, Access.OWNER, 0L, now, now, null, null);
+    return new DocumentResponse(
+        DOC_ID,
+        "My doc",
+        "",
+        "Hello",
+        USER_ID,
+        Access.OWNER,
+        0L,
+        now,
+        now,
+        null,
+        null,
+        "default",
+        "default",
+        null);
   }
 
   @Test
@@ -151,5 +170,119 @@ class DocumentControllerTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"a@example.com\",\"role\":\"BOSS\"}"))
         .andExpect(status().isBadRequest());
+  }
+
+  // ---- folder tests ----
+
+  @Test
+  void renameFolderReturnsUpdatedFolder() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    FolderResponse response =
+        new FolderResponse(
+            folderId,
+            null,
+            "Renamed Folder",
+            Instant.parse("2026-10-10T12:00:00Z"),
+            Instant.parse("2026-10-10T12:00:00Z"));
+    when(documentService.renameFolder(eq(USER), eq(folderId), any())).thenReturn(response);
+
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId)
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"Renamed Folder\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.id").value(folderId.toString()))
+        .andExpect(jsonPath("$.name").value("Renamed Folder"));
+  }
+
+  @Test
+  void renameFolderWithBlankNameReturns400() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId)
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"   \"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void renameFolderUnknownIdReturns404() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    when(documentService.renameFolder(eq(USER), eq(folderId), any()))
+        .thenThrow(new DocumentNotFoundException());
+
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId)
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"New Name\"}"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void moveFolderReturns204() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    UUID newParentId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId + "/parent")
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"parentId\":\"" + newParentId + "\"}"))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void moveFolderIntoItselfReturns400() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId + "/parent")
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"parentId\":\"" + folderId + "\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void moveFolderUnknownIdReturns404() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    UUID parentId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+    doThrow(new DocumentNotFoundException())
+        .when(documentService)
+        .moveFolder(eq(USER), eq(folderId), eq(parentId));
+
+    mockMvc
+        .perform(
+            patch("/api/documents/folders/" + folderId + "/parent")
+                .header("Authorization", AUTH)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"parentId\":\"" + parentId + "\"}"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void deleteFolderReturns204() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    mockMvc
+        .perform(delete("/api/documents/folders/" + folderId).header("Authorization", AUTH))
+        .andExpect(status().isNoContent());
+  }
+
+  @Test
+  void deleteFolderUnknownIdReturns404() throws Exception {
+    UUID folderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    doThrow(new DocumentNotFoundException())
+        .when(documentService)
+        .deleteFolder(eq(USER), eq(folderId));
+
+    mockMvc
+        .perform(delete("/api/documents/folders/" + folderId).header("Authorization", AUTH))
+        .andExpect(status().isNotFound());
   }
 }

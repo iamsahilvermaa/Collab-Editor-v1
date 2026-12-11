@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
  */
 public final class TextPreview {
 
-  private static final Pattern SKIPPED = Pattern.compile("(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>");
+  private static final Pattern SKIPPED =
+      Pattern.compile("(?is)<(script|style)\\b[^>]*>.*?</\\1\\s*>");
   private static final Pattern BREAKS =
       Pattern.compile("(?i)</?(p|div|br|li|ul|ol|h[1-6]|tr|td|th|blockquote|pre|hr)\\b[^>]*>");
   private static final Pattern TAGS = Pattern.compile("(?s)<[^>]*>");
@@ -33,7 +34,8 @@ public final class TextPreview {
     StringBuilder out = new StringBuilder();
     while (m.find()) {
       int cp = Integer.parseInt(m.group(1));
-      String rep = Character.isValidCodePoint(cp) && cp > 0 ? new String(Character.toChars(cp)) : " ";
+      String rep =
+          Character.isValidCodePoint(cp) && cp > 0 ? new String(Character.toChars(cp)) : " ";
       m.appendReplacement(out, Matcher.quoteReplacement(rep));
     }
     m.appendTail(out);

@@ -53,7 +53,10 @@ const asList = (r) => {
 export const api = {
   login: (email, password, code) =>
     request('POST', '/auth/login', code ? { email, password, code } : { email, password }),
-  verifyEmail: (token) => request('POST', '/auth/verify-email', { token }),
+  verifyEmail: (token, password) => request('POST', '/auth/verify-email', { token, password }),
+  forgotEmail: (email) => request('POST', '/auth/forgot-email', { email }),
+  startRecoveryEmail: (email, password, code) => request('POST', '/auth/recovery-email/start', { email, password, code }),
+  confirmRecoveryEmail: (token) => request('POST', '/auth/recovery-email/confirm', { token }),
   resendVerification: (email) => request('POST', '/auth/resend-verification', { email }),
   updateMe: (displayName) => request('PUT', '/auth/me', { displayName }),
   changePassword: (currentPassword, newPassword) => request('POST', '/auth/password', { currentPassword, newPassword }),
@@ -63,11 +66,23 @@ export const api = {
   signup: (email, password, displayName) =>
     request('POST', '/auth/signup', displayName ? { email, password, displayName } : { email, password }),
   me: () => request('GET', '/auth/me'),
-  listDocs: async () => asList(await request('GET', '/documents')).map(normalizeDoc),
+  listDocs: async (options = {}) => {
+    let url = '/documents';
+    const params = new URLSearchParams();
+    if (options.ownedByMe) params.append('ownedByMe', 'true');
+    if (options.sharedWithMe) params.append('sharedWithMe', 'true');
+    if (options.limit !== undefined && options.limit !== null) params.append('limit', options.limit.toString());
+    if (params.toString()) url += '?' + params.toString();
+    return asList(await request('GET', url)).map(normalizeDoc);
+  },
   searchDocs: async (q) => asList(await request('GET', `/documents/search?q=${encodeURIComponent(q)}`)).map(normalizeDoc),
   listTrash: async () => asList(await request('GET', '/documents/trash')).map(normalizeDoc),
   getDoc: (id) => request('GET', `/documents/${id}`), // includes the stored HTML copy (seeds documents that predate Yjs)
-  createDoc: (title, description = '', content = '') => request('POST', '/documents', { title, content, description }),
+  createDoc: (title, description = '', content = '', templateName = '') => {
+    const body = { title, content, description };
+    if (templateName) body.templateName = templateName;
+    return request('POST', '/documents', body);
+  },
   updateDoc: (id, fields) => request('PATCH', `/documents/${id}`, fields), // {title?, description?}
   duplicateDoc: (id) => request('POST', `/documents/${id}/duplicate`),
   starDoc: (id, on) => request(on ? 'PUT' : 'DELETE', `/documents/${id}/star`),
@@ -84,6 +99,9 @@ export const api = {
   moveDoc: (id, folderId) => request('PATCH', `/documents/${id}/folder`, { folderId }),
   listFolders: async () => asList(await request('GET', '/documents/folders')),
   createFolder: (name, parentId) => request('POST', '/documents/folders', { name, parentId }),
+  renameFolder: (folderId, name) => request('PATCH', `/documents/folders/${folderId}`, { name }),
+  moveFolder: (folderId, parentId) => request('PATCH', `/documents/folders/${folderId}/parent`, { parentId }),
+  deleteFolder: (folderId) => request('DELETE', `/documents/folders/${folderId}`),
   createLink: (id, body) => request('POST', `/documents/${id}/links`, body),
   listLinks: async (id) => asList(await request('GET', `/documents/${id}/links`)),
   revokeLink: (id, linkId) => request('DELETE', `/documents/${id}/links/${linkId}`),
@@ -92,4 +110,10 @@ export const api = {
   editComment: (id, commentId, body) => request('PATCH', `/documents/${id}/comments/${commentId}`, body),
   deleteComment: (id, commentId) => request('DELETE', `/documents/${id}/comments/${commentId}`),
   resolveComment: (id, commentId, resolved) => request('PATCH', `/documents/${id}/comments/${commentId}/resolve`, { resolved }),
+
+  // Bulk operations
+  bulkTrash: (ids) => request('POST', '/documents/bulk/trash', ids),
+  bulkRestore: (ids) => request('POST', '/documents/bulk/restore', ids),
+  bulkDeletePermanently: (ids) => request('POST', '/documents/bulk/delete', ids),
+  bulkMoveToFolder: (ids, folderId) => request('POST', '/documents/bulk/folder', { documentIds: ids, folderId }),
 };

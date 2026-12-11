@@ -49,7 +49,6 @@ public class AuthService {
   private final JwtService jwtService;
   private final MailService mail;
   private final EmailPolicy emailPolicy;
-  private final boolean requireVerifiedEmail;
   private final boolean blockDisposableEmails;
   private final String baseUrl;
   private final Duration verifyTtl;
@@ -69,7 +68,6 @@ public class AuthService {
       JwtService jwtService,
       MailService mail,
       EmailPolicy emailPolicy,
-      @Value("${collab.auth.require-email-verification:false}") boolean requireVerifiedEmail,
       @Value("${collab.auth.block-disposable-emails:true}") boolean blockDisposableEmails,
       @Value("${app.base-url:http://localhost:8080}") String baseUrl,
       @Value("${collab.auth.verify-ttl:24h}") Duration verifyTtl,
@@ -79,7 +77,6 @@ public class AuthService {
     this.jwtService = jwtService;
     this.mail = mail;
     this.emailPolicy = emailPolicy;
-    this.requireVerifiedEmail = requireVerifiedEmail;
     this.blockDisposableEmails = blockDisposableEmails;
     this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
     this.verifyTtl = verifyTtl;
@@ -98,33 +95,33 @@ public class AuthService {
           "DISPOSABLE_EMAIL",
           "Temporary email not allowed; use your real email");
     }
+    if (!mail.isConfigured()) {
+      throw new AuthFailureException(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "MAIL_SEND_FAILED",
+          "Email delivery is not configured. Try again when the service is available.");
+    }
     User existing = findExisting(request.email());
     if (existing != null) {
       // Do not permanently "capture" the email of an unverified account: the real owner can sign up
-      // again to get a new link (new password also set this way).
-      if (requireVerifiedEmail && !existing.isEmailVerified()) {
-        return restartUnverified(existing, request);
+      // again to get a new link. Only the mailbox owner can set the final password.
+      if (!existing.isEmailVerified()) {
+        return restartUnverified(existing);
       }
       throw new EmailAlreadyUsedException();
     }
     User user =
         new User(email, request.displayName().trim(), passwordEncoder.encode(request.password()));
-    String token = null;
-    if (requireVerifiedEmail) {
-      user.setEmailVerified(false);
-      token = issueVerification(user);
-    }
+    user.setEmailVerified(false);
+    String token = issueVerification(user);
     try {
       user = users.saveAndFlush(user);
     } catch (DataIntegrityViolationException e) {
       // If two people sign up with the same email at once, the unique index catches it here
       throw new EmailAlreadyUsedException();
     }
-    if (requireVerifiedEmail) {
-      sendVerificationOrFail(user.getEmail(), token);
-      return AuthResponse.pendingVerification(UserResponse.from(user));
-    }
-    return toResponse(user);
+    sendVerificationOrFail(user.getEmail(), token);
+    return AuthResponse.pendingVerification(UserResponse.from(user));
   }
 
   public AuthResponse login(LoginRequest request) {
@@ -134,8 +131,8 @@ public class AuthService {
     if (user == null || !matches) {
       throw new InvalidCredentialsException();
     }
-    if (requireVerifiedEmail && !user.isEmailVerified()) {
-      // Password was correct, so this is the real owner: send a new link directly (once per minute)
+    if (!user.isEmailVerified()) {
+      // Password alone does not prove mailbox ownership; send a fresh link if due.
       sendFreshLink(user);
       throw new AuthFailureException(
           HttpStatus.FORBIDDEN,
@@ -164,8 +161,8 @@ public class AuthService {
 
   // ---------- email verification ----------
 
-  /** If the token from the link is valid, email is verified and the user is logged in directly. */
-  public AuthResponse verifyEmail(String token) {
+  /** The mailbox owner chooses the actual password. Verification never issues a JWT. */
+  public void verifyEmail(String token, String password) {
     User user =
         users
             .findByVerifyTokenHash(sha256(token.trim()))
@@ -177,10 +174,12 @@ public class AuthService {
       throw new AuthFailureException(
           HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link has expired, request a new link");
     }
-    user.setEmailVerified(true);
-    user.clearVerificationToken();
-    users.save(user);
-    return toResponse(user);
+    if (users.activateEmail(
+            user.getId(), sha256(token.trim()), Instant.now(), passwordEncoder.encode(password))
+        != 1) {
+      throw new AuthFailureException(
+          HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Link is invalid or old");
+    }
   }
 
   /** Always completes silently (so email presence is not revealed). Once per minute. */
@@ -199,11 +198,85 @@ public class AuthService {
       return;
     }
     String token = issueVerification(user);
-    users.save(user);
+    if (!storeVerificationIfDue(user)) return;
     try {
       mail.sendVerification(user.getEmail(), verifyLink(token));
     } catch (MailDeliveryException e) {
       // Must stay silent here (otherwise it would reveal that this email is registered)
+    }
+  }
+
+  // ---------- email ID recovery ----------
+
+  public void startRecoveryEmail(AuthUser authUser, String rawEmail, String password, String code) {
+    User user = load(authUser);
+    if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+      throw new AuthFailureException(
+          HttpStatus.BAD_REQUEST, "WRONG_PASSWORD", "Current password is wrong");
+    }
+    if (user.isTotpEnabled() && (code == null || !checkSecondFactor(user, code))) {
+      throw new AuthFailureException(
+          HttpStatus.UNAUTHORIZED, "TOTP_INVALID", "Enter a valid two-step code");
+    }
+    checkEmailAllowed(rawEmail);
+    String email = normalize(rawEmail);
+    if (DisposableEmails.isDisposable(email) || email.equals(normalize(user.getEmail()))) {
+      throw new AuthFailureException(
+          HttpStatus.BAD_REQUEST,
+          "RECOVERY_EMAIL_INVALID",
+          "Use a different, permanent email you own");
+    }
+    if (!mail.isConfigured()) {
+      throw new AuthFailureException(
+          HttpStatus.SERVICE_UNAVAILABLE, "MAIL_SEND_FAILED", "Email delivery is unavailable");
+    }
+    byte[] bytes = new byte[32];
+    RANDOM.nextBytes(bytes);
+    String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    Instant now = Instant.now();
+    if (users.beginRecovery(
+            user.getId(),
+            email,
+            sha256(token),
+            now.plus(Duration.ofMinutes(15)),
+            now,
+            now.minus(resendGap))
+        != 1) {
+      throw new AuthFailureException(
+          HttpStatus.TOO_MANY_REQUESTS,
+          "TOO_MANY_ATTEMPTS",
+          "Wait a minute before requesting another code");
+    }
+    try {
+      mail.sendRecoveryCode(email, token);
+    } catch (MailDeliveryException e) {
+      throw new AuthFailureException(
+          HttpStatus.SERVICE_UNAVAILABLE,
+          "MAIL_SEND_FAILED",
+          "Recovery email could not be sent. Retry after a minute.");
+    }
+  }
+
+  public UserResponse confirmRecoveryEmail(AuthUser authUser, String token) {
+    if (users.confirmRecovery(authUser.id(), sha256(token.trim()), Instant.now()) != 1) {
+      throw new AuthFailureException(
+          HttpStatus.BAD_REQUEST, "TOKEN_INVALID", "Recovery code is invalid or expired");
+    }
+    return UserResponse.from(load(authUser));
+  }
+
+  public void forgotEmail(String rawEmail) {
+    String email = normalize(rawEmail);
+    // No account identifier in the HTTP response; send only to the verified recovery mailbox.
+    Instant now = Instant.now();
+    for (User user : users.findTop10ByRecoveryEmailAndEmailVerifiedTrueOrderByCreatedAtAsc(email)) {
+      if (users.claimRecoveryReminder(user.getId(), email, now, now.minus(Duration.ofMinutes(5)))
+          != 1) continue;
+      try {
+        mail.sendEmailReminder(email, user.getEmail());
+      } catch (MailDeliveryException e) {
+        /* deliberately generic public response */
+      }
     }
   }
 
@@ -335,14 +408,11 @@ public class AuthService {
     }
   }
 
-  private AuthResponse restartUnverified(User user, SignupRequest request) {
-    user.setDisplayName(request.displayName().trim());
-    user.setPasswordHash(passwordEncoder.encode(request.password()));
+  private AuthResponse restartUnverified(User user) {
     Instant sent = user.getVerifySentAt();
     boolean tooSoon = sent != null && sent.plus(resendGap).isAfter(Instant.now());
     String token = tooSoon ? null : issueVerification(user);
-    users.save(user);
-    if (token != null) {
+    if (token != null && storeVerificationIfDue(user)) {
       sendVerificationOrFail(user.getEmail(), token);
     }
     return AuthResponse.pendingVerification(UserResponse.from(user));
@@ -415,8 +485,18 @@ public class AuthService {
     return token;
   }
 
+  private boolean storeVerificationIfDue(User user) {
+    return users.refreshVerification(
+            user.getId(),
+            user.getVerifyTokenHash(),
+            user.getVerifyExpiresAt(),
+            user.getVerifySentAt(),
+            user.getVerifySentAt().minus(resendGap))
+        == 1;
+  }
+
   private String verifyLink(String token) {
-    return baseUrl + "/app/index.html?verify=" + token;
+    return baseUrl + "/app/index.html#verify=" + token;
   }
 
   private static String randomBackupCode() {
@@ -427,7 +507,7 @@ public class AuthService {
     return sb.toString();
   }
 
-  private static String sha256(String text) {
+  static String sha256(String text) {
     try {
       MessageDigest digest = MessageDigest.getInstance("SHA-256");
       return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));

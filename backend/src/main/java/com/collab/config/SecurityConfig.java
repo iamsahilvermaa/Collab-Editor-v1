@@ -2,6 +2,7 @@ package com.collab.config;
 
 import com.collab.auth.JwtAuthFilter;
 import com.collab.auth.JwtService;
+import com.collab.user.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -18,8 +19,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
   @Bean
-  public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService)
-      throws Exception {
+  public SecurityFilterChain securityFilterChain(
+      HttpSecurity http, JwtService jwtService, UserRepository users) throws Exception {
     http.csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -30,6 +31,7 @@ public class SecurityConfig {
                         "/api/auth/login",
                         "/api/auth/verify-email",
                         "/api/auth/resend-verification",
+                        "/api/auth/forgot-email",
                         "/actuator/health",
                         "/actuator/health/**")
                     .permitAll()
@@ -37,7 +39,8 @@ public class SecurityConfig {
                     .authenticated())
         .exceptionHandling(
             e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-        .addFilterBefore(new JwtAuthFilter(jwtService), UsernamePasswordAuthenticationFilter.class);
+        .addFilterBefore(
+            new JwtAuthFilter(jwtService, users), UsernamePasswordAuthenticationFilter.class);
     return http.build();
   }
 

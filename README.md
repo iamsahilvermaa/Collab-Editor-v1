@@ -79,7 +79,7 @@ Machine: _CPU / RAM / where k6 ran_
 - A Yjs document keeps metadata for every edit, so a heavily edited page grows; editors compact the stored updates after 300 changes. Opening a very large document replays it in one query.
 - The server does not read updates, so it cannot validate them, and awareness (names, roles, who writes the HTML copy) is not verified; permissions come from the token and sharing only.
 - The HTML copy that search and versions read is written by an editor about 2 s after typing stops, not by the server.
-- Shared text is a flowing web document (Markdown/HTML marks, images as `<img>` tags). Not a paginated Word layout.
+- Shared text is a flowing web document (Markdown/HTML marks, images as `<img>` tags). Not a paginated Word layout; pages appear when printing or saving as PDF (see [`docs/LAYOUT-MODEL.md`](docs/LAYOUT-MODEL.md)).
 
 ## Project steps
 1 setup · 2 auth · 3 documents · 4 WebSocket rooms · 5 OT · 6 persistence + versions · 7 security ·

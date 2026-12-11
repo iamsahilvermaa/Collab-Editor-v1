@@ -28,6 +28,7 @@ class ExistingAuthGatewayTest {
   @Test
   void validTokenGivesUserWithDisplayName() {
     User user = new User("sahil@example.com", "Sahil", "hash");
+    user.setEmailVerified(true);
     ReflectionTestUtils.setField(user, "id", userId);
     when(jwtService.parse("good"))
         .thenReturn(Optional.of(new AuthUser(userId, "sahil@example.com")));

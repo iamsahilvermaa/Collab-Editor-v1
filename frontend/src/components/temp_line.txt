@@ -1,0 +1,1 @@
+            {pageStats.words} words, {pageStats.paragraphs} paragraphs, {pageStats.characters} characters ({pageStats.readingTime} min read)

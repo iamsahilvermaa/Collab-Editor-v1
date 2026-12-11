@@ -311,8 +311,7 @@ input,select,textarea{font:inherit}
 .rendered pre{background:#f1f1f6;padding:.8em 1em;border-radius:8px;overflow:auto;white-space:pre-wrap}
 .rendered pre code{background:none;padding:0}
 .rendered mark{background:#fff0a0;color:inherit}
-.rendered hr{border:0;border-top:1px solid #c9cad6;margin:1.4em 0}
-.rendered ul,.rendered ol{padding-left:1.6em;margin:.5em 0}
+.rendered hr{border:0;border-top:1px solid #c9cad6;margin:1.4em 0}.rendered ul,.rendered ol{padding-left:1.6em;margin:.5em 0}
 .rendered li{margin:.2em 0}
 .rendered li.task{list-style:none;margin-left:-1.2em}
 .rendered .tbl{overflow-x:auto;margin:1em 0}
@@ -321,6 +320,8 @@ input,select,textarea{font:inherit}
 .rendered th{background:rgba(120,120,160,.14);text-align:left}
 .rendered img{max-width:100%;height:auto}
 .rendered::after{content:"";display:block;clear:both}
+.equation{display:inline-block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9em;background:rgba(120,120,150,.16);padding:.05em .3em;border-radius:4px;color:var(--accent2);white-space:pre-wrap;word-break:break-all}
+.rendered .equation{background:rgba(120,120,150,.15);color:#1b1c25}
 .form-error{margin:0;color:var(--danger);font-size:10px}
 .wide-select{max-width:none;width:100%;height:36px}
 .rich-controls{flex:none;display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:4px 26px 0}
@@ -448,8 +449,27 @@ input,select,textarea{font:inherit}
   font-size:9px;
   color:#ef6f7e
 }
-/* Section 1: real previews, folders, search */
-.thumb-paper .thumb-doc-title{font:700 7px/1.25 Manrope,sans-serif;color:#2b2940;margin:0 0 6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+/* attachments */
+.attachment {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  color: var(--accent);
+  background: rgba(139, 125, 255, 0.08);
+  text-decoration: none;
+  font-size: 0.9em;
+}
+.attachment:hover {
+  background: rgba(139, 125, 255, 0.15);
+  text-decoration: underline;
+}
+.attachment::before {
+  content: '📎';
+  font-size: 0.9em;
+}
 .thumb-paper .thumb-preview{font-size:5.5px;line-height:1.55;color:#6a6880;overflow:hidden;display:-webkit-box;-webkit-line-clamp:12;-webkit-box-orient:vertical;word-break:break-word}
 .thumb-paper .thumb-empty{font-size:5.5px;color:#a3a1b4;margin-top:8px;font-style:italic}
 .list-card .thumb-paper .thumb-doc-title{font-size:3.5px;margin-bottom:2px}.list-card .thumb-paper .thumb-preview{font-size:3px;-webkit-line-clamp:7}.list-card .thumb-paper .thumb-empty{display:none}

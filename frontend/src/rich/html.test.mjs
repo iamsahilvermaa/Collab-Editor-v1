@@ -1,7 +1,7 @@
 // Tests for the parts of rich/html.js that need no browser.
 // Run: node src/rich/html.test.mjs
 import assert from 'node:assert/strict';
-import { filterStyle, looksLikeHtml, toEditorHtml } from './html.js';
+import { cleanHtml, filterStyle, headingsFromHtml, looksLikeHtml, toEditorHtml } from './html.js';
 
 // Editor output is recognised, old Markdown is not
 for (const html of ['<p>hi</p>', '<h1>T</h1><p>x</p>', '<ul><li><p>a</p></li></ul>', '<table><tbody></tbody></table>', '<blockquote><p>q</p></blockquote>', '<hr>', '<img src="a.png" alt="">', '\n<p></p>']) {
@@ -33,4 +33,17 @@ assert.equal(filterStyle('position:fixed;inset:0;color:red'), 'color:red');
 assert.equal(filterStyle('background-color:url(javascript:alert(1))'), '');
 assert.equal(filterStyle('width:expression(alert(1));margin-left:2em'), 'margin-left:2em');
 assert.equal(filterStyle('color:red;;nonsense;float:left'), 'color:red;float:left');
+
+// The cleaner and heading extractor use DOMParser, so they only run where a DOM exists (a browser).
+if (typeof DOMParser !== 'undefined' && typeof document !== 'undefined') {
+  // HTML cleaner preserves id and data-bookmark on bookmark anchors
+  const bookmarkHtml = '<a id="section1" data-bookmark="section1"></a>';
+  assert.equal(cleanHtml(bookmarkHtml), bookmarkHtml);
+
+  // Headings use real IDs from the document, not empty slugs
+  const headingHtml = '<h2 id="section-title">Section Title</h2>';
+  const headings = headingsFromHtml(headingHtml);
+  assert.deepEqual(headings, [{ level: 2, title: 'Section Title', pos: 0, line: 0, slug: 'section-title' }]);
+}
+
 console.log('rich html helpers OK');

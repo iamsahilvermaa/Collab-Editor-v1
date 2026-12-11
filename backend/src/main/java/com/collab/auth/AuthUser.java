@@ -4,7 +4,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Identity of the logged-in user, obtained from the token (no DB lookup needed per request).
+ * Identity obtained from a signed token; REST and WebSocket authentication check verification in
+ * the database.
  *
  * @param expiresAt when the token expires (to close the WebSocket then). Unknown means null.
  */

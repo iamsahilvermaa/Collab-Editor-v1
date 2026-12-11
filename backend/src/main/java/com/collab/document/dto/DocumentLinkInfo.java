@@ -5,8 +5,4 @@ import java.util.UUID;
 
 /** Public share link info for the UI. */
 public record DocumentLinkInfo(
-    UUID id,
-    String token,
-    Instant expiresAt,
-    Instant createdAt,
-    boolean expired) {}
+    UUID id, String token, Instant expiresAt, Instant createdAt, boolean expired) {}

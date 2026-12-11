@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,6 +15,7 @@ import com.collab.auth.AuthUser;
 import com.collab.document.dto.AddMemberRequest;
 import com.collab.document.dto.DocumentResponse;
 import com.collab.document.dto.DocumentSummary;
+import com.collab.document.dto.FolderResponse;
 import com.collab.document.dto.UpdateDocumentRequest;
 import com.collab.user.User;
 import com.collab.user.UserRepository;
@@ -34,7 +36,14 @@ class DocumentServiceTest {
   private final DocumentCommentRepository comments = mock(DocumentCommentRepository.class);
   private final UserRepository users = mock(UserRepository.class);
   private final DocumentService service =
-      new DocumentService(documents, members, folders, links, comments, users, mock(ApplicationEventPublisher.class));
+      new DocumentService(
+          documents,
+          members,
+          folders,
+          links,
+          comments,
+          users,
+          mock(ApplicationEventPublisher.class));
 
   private final UUID ownerId = UUID.randomUUID();
   private final UUID otherId = UUID.randomUUID();
@@ -185,10 +194,11 @@ class DocumentServiceTest {
 
   @Test
   void descriptionIsTrimmedAndCanBeCleared() {
-    service.update(owner, docId, new UpdateDocumentRequest(null, null, null, "  Notes  "));
+    service.update(
+        owner, docId, new UpdateDocumentRequest(null, null, null, "  Notes  ", null, null, null));
     assertEquals("Notes", doc.getDescription());
 
-    service.update(owner, docId, new UpdateDocumentRequest(null, null, null, ""));
+    service.update(owner, docId, new UpdateDocumentRequest(null, null, null, "", null, null, null));
     assertEquals("", doc.getDescription());
   }
 
@@ -283,7 +293,7 @@ class DocumentServiceTest {
     Document a = page("A", "", "<h1>Hi</h1><p>there &amp; welcome</p>");
     when(documents.findAccessibleBy(ownerId)).thenReturn(List.of(a));
 
-    assertEquals("Hi there & welcome", service.list(owner).get(0).preview());
+    assertEquals("Hi there & welcome", service.list(owner, null, null, null).get(0).preview());
   }
 
   @Test
@@ -301,5 +311,206 @@ class DocumentServiceTest {
     when(folders.findByIdAndOwnerId(parent, ownerId)).thenReturn(Optional.empty());
 
     assertThrows(DocumentNotFoundException.class, () -> service.createFolder(owner, parent, "Sub"));
+  }
+
+  @Test
+  void ownerCanRenameFolder() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Old Name");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.saveAndFlush(any(Folder.class))).thenAnswer(i -> i.getArgument(0));
+
+    FolderResponse response = service.renameFolder(owner, folderId, "  New Name  ");
+
+    assertEquals("New Name", folder.getName());
+    assertEquals(folderId, response.id());
+    assertEquals("New Name", response.name());
+  }
+
+  @Test
+  void renamingFolderWithBlankNameThrows() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Old Name");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+
+    assertThrows(IllegalArgumentException.class, () -> service.renameFolder(owner, folderId, ""));
+    assertThrows(
+        IllegalArgumentException.class, () -> service.renameFolder(owner, folderId, "   "));
+    assertThrows(IllegalArgumentException.class, () -> service.renameFolder(owner, folderId, null));
+  }
+
+  @Test
+  void onlyOwnerCanRenameFolder() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Old Name");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, otherId)).thenReturn(Optional.empty());
+
+    assertThrows(
+        DocumentNotFoundException.class, () -> service.renameFolder(other, folderId, "New Name"));
+  }
+
+  @Test
+  void ownerCanMoveFolderUnderNewParent() {
+    UUID folderId = UUID.randomUUID();
+    UUID newParentId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    Folder newParent = new Folder(ownerId, null, "Parent");
+    ReflectionTestUtils.setField(newParent, "id", newParentId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findByIdAndOwnerId(newParentId, ownerId)).thenReturn(Optional.of(newParent));
+    when(folders.saveAndFlush(any(Folder.class))).thenAnswer(i -> i.getArgument(0));
+
+    service.moveFolder(owner, folderId, newParentId);
+
+    assertEquals(newParentId, folder.getParentId());
+  }
+
+  @Test
+  void ownerCanMoveFolderToRoot() {
+    UUID folderId = UUID.randomUUID();
+    UUID oldParentId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, oldParentId, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.saveAndFlush(any(Folder.class))).thenAnswer(i -> i.getArgument(0));
+
+    service.moveFolder(owner, folderId, null);
+
+    assertNull(folder.getParentId());
+  }
+
+  @Test
+  void movingFolderIntoItselfThrows() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> service.moveFolder(owner, folderId, folderId));
+  }
+
+  @Test
+  void movingFolderIntoItsDescendantThrows() {
+    UUID folderId = UUID.randomUUID();
+    UUID childId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Parent");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    Folder child = new Folder(ownerId, folderId, "Child");
+    ReflectionTestUtils.setField(child, "id", childId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findByIdAndOwnerId(childId, ownerId)).thenReturn(Optional.of(child));
+
+    assertThrows(
+        IllegalArgumentException.class, () -> service.moveFolder(owner, folderId, childId));
+  }
+
+  @Test
+  void movingFolderIntoSomeoneElsesFolderThrows() {
+    UUID folderId = UUID.randomUUID();
+    UUID parentId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findByIdAndOwnerId(parentId, ownerId)).thenReturn(Optional.empty());
+
+    assertThrows(
+        DocumentNotFoundException.class, () -> service.moveFolder(owner, folderId, parentId));
+  }
+
+  @Test
+  void onlyOwnerCanMoveFolder() {
+    UUID folderId = UUID.randomUUID();
+    UUID newParentId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    Folder newParent = new Folder(ownerId, null, "Parent");
+    ReflectionTestUtils.setField(newParent, "id", newParentId);
+    when(folders.findByIdAndOwnerId(folderId, otherId)).thenReturn(Optional.empty());
+    when(folders.findByIdAndOwnerId(newParentId, otherId)).thenReturn(Optional.empty());
+
+    assertThrows(
+        DocumentNotFoundException.class, () -> service.moveFolder(other, folderId, newParentId));
+  }
+
+  @Test
+  void ownerCanDeleteFolder() {
+    UUID folderId = UUID.randomUUID();
+    UUID parentId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, parentId, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    Document docInFolder = new Document(ownerId, "Doc", "content");
+    ReflectionTestUtils.setField(docInFolder, "id", UUID.randomUUID());
+    ReflectionTestUtils.setField(docInFolder, "folderId", folderId);
+    Folder childFolder = new Folder(ownerId, folderId, "Child");
+    ReflectionTestUtils.setField(childFolder, "id", UUID.randomUUID());
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findChildren(folderId, ownerId)).thenReturn(List.of(childFolder));
+    when(documents.findByFolderId(folderId)).thenReturn(List.of(docInFolder));
+    doNothing().when(folders).delete(any(Folder.class));
+
+    service.deleteFolder(owner, folderId);
+
+    // Document should be moved to parent
+    assertEquals(parentId, docInFolder.getFolderId());
+    // Child folder should be moved to parent
+    assertEquals(parentId, childFolder.getParentId());
+    // Folder should be deleted
+    verify(folders).delete(folder);
+  }
+
+  @Test
+  void deletingFolderAtRootLevel() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    Document docInFolder = new Document(ownerId, "Doc", "content");
+    ReflectionTestUtils.setField(docInFolder, "id", UUID.randomUUID());
+    ReflectionTestUtils.setField(docInFolder, "folderId", folderId);
+    Folder childFolder = new Folder(ownerId, folderId, "Child");
+    ReflectionTestUtils.setField(childFolder, "id", UUID.randomUUID());
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findChildren(folderId, ownerId)).thenReturn(List.of(childFolder));
+    when(documents.findByFolderId(folderId)).thenReturn(List.of(docInFolder));
+    doNothing().when(folders).delete(any(Folder.class));
+
+    service.deleteFolder(owner, folderId);
+
+    // Document should be moved to root (no parent)
+    assertNull(docInFolder.getFolderId());
+    // Child folder should be moved to root (no parent)
+    assertNull(childFolder.getParentId());
+    // Folder should be deleted
+    verify(folders).delete(folder);
+  }
+
+  @Test
+  void deletingFolderWithNoContents() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, ownerId)).thenReturn(Optional.of(folder));
+    when(folders.findChildren(folderId, ownerId)).thenReturn(List.of());
+    when(documents.findByFolderId(folderId)).thenReturn(List.of());
+    doNothing().when(folders).delete(any(Folder.class));
+
+    service.deleteFolder(owner, folderId);
+
+    // Folder should be deleted
+    verify(folders).delete(folder);
+  }
+
+  @Test
+  void onlyOwnerCanDeleteFolder() {
+    UUID folderId = UUID.randomUUID();
+    Folder folder = new Folder(ownerId, null, "Folder");
+    ReflectionTestUtils.setField(folder, "id", folderId);
+    when(folders.findByIdAndOwnerId(folderId, otherId)).thenReturn(Optional.empty());
+
+    assertThrows(DocumentNotFoundException.class, () -> service.deleteFolder(other, folderId));
   }
 }

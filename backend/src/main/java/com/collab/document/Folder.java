@@ -65,6 +65,11 @@ public class Folder {
     this.updatedAt = Instant.now();
   }
 
+  public void setParentId(UUID parentId) {
+    this.parentId = parentId;
+    this.updatedAt = Instant.now();
+  }
+
   public Instant getCreatedAt() {
     return createdAt;
   }

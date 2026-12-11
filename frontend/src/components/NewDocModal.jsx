@@ -2,22 +2,12 @@ import { useState } from 'react';
 import { BookOpen, CalendarDays, CheckCircle2, FilePlus2, FileText } from 'lucide-react';
 import Modal from './Modal.jsx';
 
-// Starter text for each template. The document is plain text that the toolbar writes Markdown
-// into (# heading, - list), so a template is just some Markdown created together with the document.
+// Template IDs must match the backend DocumentService.TEMPLATES keys
 export const TEMPLATES = [
-  { id: 'blank', name: 'Blank document', hint: 'Start with a clean page', Icon: FilePlus2, body: '' },
-  {
-    id: 'brief', name: 'Project brief', hint: 'Goals, scope, and milestones', Icon: FileText,
-    body: '## Goal\nWhat are we trying to achieve, and why now?\n\n## Scope\n- In scope:\n- Out of scope:\n\n## Milestones\n- [ ] \n- [ ] \n- [ ] \n\n## Risks and open questions\n- \n',
-  },
-  {
-    id: 'meeting', name: 'Meeting notes', hint: 'Agenda, notes, and actions', Icon: CalendarDays,
-    body: '## Agenda\n1. \n2. \n3. \n\n## Notes\n- \n\n## Decisions\n- \n\n## Action items\n- [ ] \n- [ ] \n',
-  },
-  {
-    id: 'research', name: 'Research report', hint: 'Insights and recommendations', Icon: BookOpen,
-    body: '## Summary\nThe key finding in two or three sentences.\n\n## Method\nHow we looked into it.\n\n## Findings\n- \n- \n\n## Recommendations\n1. \n2. \n',
-  },
+  { id: 'blank', name: 'Blank document', hint: 'Start with a clean page', Icon: FilePlus2 },
+  { id: 'meeting-notes', name: 'Meeting notes', hint: 'Agenda, notes, and actions', Icon: CalendarDays },
+  { id: 'project-plan', name: 'Project plan', hint: 'Goals, timeline, and resources', Icon: BookOpen },
+  { id: 'journal-entry', name: 'Journal entry', hint: 'Daily reflection and planning', Icon: CalendarDays },
 ];
 
 export default function NewDocModal({ onCreate, onClose }) {
@@ -31,7 +21,7 @@ export default function NewDocModal({ onCreate, onClose }) {
     e.preventDefault();
     setBusy(true);
     const finalTitle = title.trim() || (template.id === 'blank' ? 'Untitled document' : template.name);
-    try { await onCreate(finalTitle, description.trim(), template.body); } finally { setBusy(false); }
+    try { await onCreate(finalTitle, description.trim(), '', template.id); } finally { setBusy(false); }
   };
 
   return (

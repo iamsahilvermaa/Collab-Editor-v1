@@ -1,7 +1,10 @@
 package com.collab.auth;
 
 import com.collab.auth.dto.AccountDtos.ChangePasswordRequest;
+import com.collab.auth.dto.AccountDtos.ConfirmRecoveryRequest;
+import com.collab.auth.dto.AccountDtos.ForgotEmailRequest;
 import com.collab.auth.dto.AccountDtos.ResendVerificationRequest;
+import com.collab.auth.dto.AccountDtos.StartRecoveryRequest;
 import com.collab.auth.dto.AccountDtos.TwoFactorDisableRequest;
 import com.collab.auth.dto.AccountDtos.TwoFactorEnableRequest;
 import com.collab.auth.dto.AccountDtos.TwoFactorEnableResponse;
@@ -87,13 +90,33 @@ public class AuthController {
   // ---- email verification (without login) ----
 
   @PostMapping("/verify-email")
-  public AuthResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-    return authService.verifyEmail(request.token());
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+    authService.verifyEmail(request.token(), request.password());
   }
 
   @PostMapping("/resend-verification")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
     authService.resendVerification(request.email());
+  }
+
+  @PostMapping("/recovery-email/start")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void startRecovery(
+      @AuthenticationPrincipal AuthUser user, @Valid @RequestBody StartRecoveryRequest request) {
+    authService.startRecoveryEmail(user, request.email(), request.password(), request.code());
+  }
+
+  @PostMapping("/recovery-email/confirm")
+  public UserResponse confirmRecovery(
+      @AuthenticationPrincipal AuthUser user, @Valid @RequestBody ConfirmRecoveryRequest request) {
+    return authService.confirmRecoveryEmail(user, request.token());
+  }
+
+  @PostMapping("/forgot-email")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void forgotEmail(@Valid @RequestBody ForgotEmailRequest request) {
+    authService.forgotEmail(request.email());
   }
 }

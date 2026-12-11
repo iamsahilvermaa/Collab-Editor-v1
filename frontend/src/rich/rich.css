@@ -13,7 +13,7 @@
 .rich-content h2{font-size:1.5em;line-height:1.25;margin:1.1em 0 .4em}
 .rich-content h3{font-size:1.25em;margin:1em 0 .35em}
 .rich-content h4,.rich-content h5,.rich-content h6{font-size:1em;margin:1em 0 .3em}
-.rich-content p{margin:.6em 0}
+.rich-content p{margin:var(--doc-gap-top,.6em) 0 var(--doc-gap,.6em)}
 .rich-content a{color:#5a49c9;text-decoration:underline;cursor:text}
 .rich-content blockquote{margin:1em 0;padding:.1em 0 .1em 1em;border-left:3px solid #9c8be9;color:#555a6e}
 .rich-content code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:rgba(120,120,150,.16);padding:.1em .3em;border-radius:4px}
@@ -142,6 +142,7 @@
 .rich-content hr[data-page-break]{border:0;border-top:2px dashed #9c8be9;margin:2em 0 1.6em;height:0;overflow:visible;position:relative;cursor:pointer}
 .rich-content hr[data-page-break]::after{content:'Page break';position:absolute;left:50%;top:-.8em;transform:translateX(-50%);background:var(--doc-page,#fff);padding:0 .6em;font:600 11px/1.5 var(--ui,system-ui);color:#7a6bd6;letter-spacing:.04em}
 .rich-content hr[data-page-break=section]::after{content:'Section break (next page)'}
+.rich-content hr[data-page-break=section][data-label]::after{content:attr(data-label)}
 .rich-content hr[data-page-break].ProseMirror-selectednode{border-top-color:#4b3fb5}
 .rich-content sup[data-footnote]{counter-increment:fn;font-size:.75em;vertical-align:super;color:#5b4bd0;cursor:help}
 .rich-content sup[data-footnote]::after{content:counter(fn)}
@@ -166,3 +167,18 @@
 .paper.rich-paper{position:relative}
 .rich-paper .mouse-layer{z-index:5}
 .rich-paper .mouse-layer .mp{transform:none;transition:left 90ms linear,top 90ms linear}
+
+/* Comment styling */
+.rich-content .comment{
+  background-color: rgba(255, 255, 0, 0.1);
+  padding: 0 2px;
+  border-radius: 3px;
+  cursor: help;
+  border-bottom: 1px dotted #ccc;
+}
+.rich-content .comment:hover{
+  background-color: rgba(255, 255, 0, 0.2);
+}
+.rich-content .comment.ProseMirror-selectednode{
+  background-color: rgba(255, 255, 0, 0.3);
+}
