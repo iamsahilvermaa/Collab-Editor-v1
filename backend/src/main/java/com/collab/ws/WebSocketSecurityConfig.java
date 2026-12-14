@@ -20,7 +20,7 @@ public class WebSocketSecurityConfig {
   @Bean
   @Order(Ordered.HIGHEST_PRECEDENCE)
   public SecurityFilterChain webSocketSecurityChain(HttpSecurity http) throws Exception {
-    http.securityMatcher("/ws/**", "/app/**", "/join/*")
+    http.securityMatcher("/", "/ws/**", "/app/**", "/join/*")
         .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
         .csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS));
