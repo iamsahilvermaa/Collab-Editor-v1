@@ -36,7 +36,7 @@ export class YjsProvider {
    * @param {object} [o.backup]  see localBackup.js (load/save/clear): keeps unconfirmed changes on this device
    * @param {number} [o.backupAfterMs]  changes unconfirmed this long are written to the backup (and again every so often)
    */
-  constructor({ url, canEdit = false, compactAfter = 300, backup = null, backupAfterMs = 1500, WebSocketImpl = globalThis.WebSocket, onAuthLost, onClosedForGood }) {
+  constructor({ url, canEdit = false, compactAfter = 300, backup = null, backupAfterMs = 1500, batchMs = 60, WebSocketImpl = globalThis.WebSocket, onAuthLost, onClosedForGood }) {
     this.doc = new Y.Doc();
     this.awareness = new Awareness(this.doc);
     this.canEdit = canEdit;
@@ -45,6 +45,10 @@ export class YjsProvider {
     this.status = 'connecting'; // connecting | online | offline
     this.replayed = 0;          // stored updates received before SYNCED (0 = brand new document)
     this.seqs = new SeqTracker(); // which of the server's gap-free update numbers have arrived
+    this.batchMs = batchMs;
+    this._batch = [];
+    this._batchTimer = null;
+    this._batchBytes = 0;
     this.unacked = 0;           // updates I sent that the server has not confirmed yet
     this.sinceSnapshot = 0;
     this.pending = false;       // I changed something the server may not have
@@ -69,7 +73,7 @@ export class YjsProvider {
       if (origin === this) return; // came from the server: do not echo it back
       this.sinceSnapshot += 1;
       if (!this.canEdit) { this.localOnly = true; return; } // nothing is sent as a viewer
-      if (this._open() && this.synced) this._sendUpdate(update);
+      if (this._open() && this.synced) this._queueUpdate(update);
       else { this.pending = true; this._checkBusy(); } // sent in full after the next SYNCED
     };
     this._onAwareness = ({ added, updated, removed }, origin) => {
@@ -102,10 +106,25 @@ export class YjsProvider {
   _open() { return !!this.ws && this.ws.readyState === 1; }
   _send(bytes) { try { this.ws.send(bytes); } catch { /* socket went away: onclose will retry */ } }
   _sendUpdate(update) { this.unacked += 1; this._send(frame(UPDATE, update)); this._checkBusy(); }
+  _queueUpdate(update) {
+    if (!this.batchMs) { this._sendUpdate(update); return; }
+    if (this._batchBytes + update.byteLength > 512 * 1024) this._flushBatch();
+    if (update.byteLength > 512 * 1024) { this._sendUpdate(update); return; }
+    this._batch.push(update); this._batchBytes += update.byteLength;
+    if (!this._batchTimer) this._batchTimer = setTimeout(() => this._flushBatch(), this.batchMs);
+    this._checkBusy();
+  }
+  _clearBatch() { clearTimeout(this._batchTimer); this._batchTimer = null; this._batch = []; this._batchBytes = 0; }
+  _flushBatch() {
+    if (!this._batch.length) return;
+    const batch = this._batch; this._clearBatch();
+    if (!this.canEdit || !this.synced || !this._open()) { this.pending = true; this._checkBusy(); return; }
+    this._sendUpdate(batch.length === 1 ? batch[0] : Y.mergeUpdates(batch));
+  }
   _resync() { try { this.ws?.close(); } catch { /* already closing */ } }
 
   // True while something I changed is not confirmed by the server (sent but not acked, or not sent yet).
-  get busy() { return this.unacked > 0 || this.pending; }
+  get busy() { return this.unacked > 0 || this.pending || this._batch.length > 0; }
   _checkBusy() {
     const b = this.busy;
     if (b !== this._busy) { this._busy = b; this._emit('busy'); }
@@ -153,7 +172,7 @@ export class YjsProvider {
   async _backupRestore(role) {
     const uid = this.me?.userId;
     if (!this._backup || !uid) return;
-    if (role === 'VIEWER') { await this._backup.clear(); return; } // the server would refuse these changes now
+    if (role === 'VIEWER' || role === 'COMMENTER') { await this._backup.clear(); return; } // the server would refuse these changes now
     const bytes = await this._backup.load(uid);
     if (!bytes || this._dead) return;
     try { Y.applyUpdate(this.doc, bytes, 'backup'); } catch { await this._backup.clear(); return; }
@@ -181,6 +200,7 @@ export class YjsProvider {
    */
   sendCopy(html) {
     if (!this.canEdit || !this.synced || !this._open()) return false;
+    this._flushBatch();
     const f = copyFrame(html);
     if (!f) return false;
     this._send(f);
@@ -192,6 +212,7 @@ export class YjsProvider {
   get lastSeq() { return this.seqs.contig; }
 
   setCanEdit(v) {
+    if (!v && this._batch.length) { this.pending = true; this._clearBatch(); this._checkBusy(); }
     this.canEdit = !!v;
     this.awareness.setLocalStateField('canEdit', this.canEdit);
     if (this.canEdit && this.synced && (this.pending || this.localOnly)) this._sendFullState();
@@ -209,6 +230,7 @@ export class YjsProvider {
   }
 
   _sendFullState() {
+    this._clearBatch();
     this.pending = false;
     this.localOnly = false;
     this._sendUpdate(Y.encodeStateAsUpdate(this.doc)); // also re-checks busy
@@ -236,7 +258,8 @@ export class YjsProvider {
       this.synced = false;
       // Updates I sent but the server never confirmed may not be stored: send my whole state again
       // after reconnecting (applying an update twice does no harm).
-      if (this.unacked > 0) this.pending = true;
+      if (this.unacked > 0 || this._batch.length) this.pending = true;
+      this._clearBatch();
       this.unacked = 0;
       this._checkBusy();
       this._setStatus('offline');
@@ -298,13 +321,16 @@ export class YjsProvider {
   _maybeCompact() {
     const upTo = this.seqs.contig;
     if (!this.canEdit || !this.synced || !this._open() || this.sinceSnapshot < this.compactAfter || upTo === 0) return;
+    this._flushBatch();
     this.sinceSnapshot = 0;
     this._send(frame(SNAPSHOT, u64(upTo), Y.encodeStateAsUpdate(this.doc)));
   }
 
   destroy() {
     if (this._backup && this.busy) this._backupSave(); // leaving the page with unconfirmed changes: keep them
+    this._flushBatch();
     this._dead = true;
+    this._clearBatch();
     clearTimeout(this._backupTimer);
     clearTimeout(this._timer);
     clearInterval(this._compactTimer);

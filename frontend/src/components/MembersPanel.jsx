@@ -18,7 +18,7 @@ export default function MembersPanel({ docId, toast, refreshKey = 0 }) {
   const change = async (m, role) => {
     try {
       await api.share(docId, m.email, role);
-      toast(`${label(m)} is now ${role === 'EDITOR' ? 'an editor' : 'a viewer'}`, 'ok');
+      toast(`${label(m)} is now ${role === 'EDITOR' ? 'an editor' : role === 'COMMENTER' ? 'a commenter' : 'a viewer'}`, 'ok');
     } catch (e) { toast(e.message, 'warn'); }
     load();
   };
@@ -44,6 +44,7 @@ export default function MembersPanel({ docId, toast, refreshKey = 0 }) {
             <>
               <select value={m.role} onChange={(e) => change(m, e.target.value)} aria-label={`Role for ${label(m)}`}>
                 <option value="EDITOR">Editor</option>
+                <option value="COMMENTER">Commenter</option>
                 <option value="VIEWER">Viewer</option>
               </select>
               <button type="button" className="bare-icon danger" onClick={() => remove(m)} aria-label={`Remove ${label(m)}`} title="Remove access"><Trash width={15} height={15} /></button>

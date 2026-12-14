@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface DocumentCommentRepository extends JpaRepository<DocumentComment, UUID> {
 
+  List<DocumentComment> findByDocumentIdOrderByCreatedAtAsc(UUID documentId);
+
   /** Top-level comments for a document, newest first. */
   @Query(
       """

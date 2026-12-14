@@ -57,7 +57,7 @@ class Hub {
   }
 }
 
-const make = (hub, canEdit = true, compactAfter = 1e9) => new YjsProvider({ url: () => 'ws://test', canEdit, compactAfter, WebSocketImpl: hub.WebSocket });
+const make = (hub, canEdit = true, compactAfter = 1e9) => new YjsProvider({ url: () => 'ws://test', canEdit, compactAfter, batchMs: 0, WebSocketImpl: hub.WebSocket });
 const text = (p) => p.doc.getText('t').toString();
 
 const hub = new Hub();
@@ -248,7 +248,7 @@ const memBackup = (init = null) => {
   m.clear = async () => { m.clears += 1; m.rec = null; };
   return m;
 };
-const makeB = (hub, backup, canEdit = true) => new YjsProvider({ url: () => 'ws://test', canEdit, compactAfter: 1e9, backup, backupAfterMs: 30, WebSocketImpl: hub.WebSocket });
+const makeB = (hub, backup, canEdit = true) => new YjsProvider({ url: () => 'ws://test', canEdit, compactAfter: 1e9, backup, backupAfterMs: 30, batchMs: 0, WebSocketImpl: hub.WebSocket });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 14. Unconfirmed changes are written to the device, quick confirmed ones are not, and the copy goes once confirmed.
@@ -308,3 +308,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 }
 
 console.log('yjs provider tests passed');
+
+// Production batching: a burst is persisted as a single convergent update.
+{
+ const hub=new Hub();const a=new YjsProvider({url:()=>'ws://test',canEdit:true,WebSocketImpl:hub.WebSocket});const b=make(hub);
+ await settle();for(let i=0;i<25;i++)a.doc.getText('t').insert(i,'x');
+ assert.ok(a.busy,'queued edits count as unsaved');
+ await new Promise(r=>setTimeout(r,90));await settle();assert.equal(hub.rows.length,1);assert.equal(text(b),'x'.repeat(25));assert.equal(a.busy,false);
+ a.doc.getText('t').insert(25,'y');a.ws.close();assert.ok(a.pending);await new Promise(r=>setTimeout(r,1200));await settle();assert.equal(text(b),'x'.repeat(25)+'y');
+ a.destroy();b.destroy();
+ console.log('batched updates and reconnect passed');
+}

@@ -34,7 +34,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     if (header != null && header.startsWith(BEARER)) {
       jwtService
           .parse(header.substring(BEARER.length()))
-          .filter(user -> users.findById(user.id()).map(u -> u.isEmailVerified()).orElse(false))
+          .filter(
+              user ->
+                  users
+                      .findById(user.id())
+                      .map(u -> u.isEmailVerified() && u.getAuthVersion() == user.authVersion())
+                      .orElse(false))
           .ifPresent(
               user -> {
                 var auth = new UsernamePasswordAuthenticationToken(user, null, List.of());

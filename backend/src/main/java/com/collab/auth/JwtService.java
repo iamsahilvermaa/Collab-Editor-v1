@@ -39,11 +39,16 @@ public class JwtService {
   }
 
   public String generateToken(UUID userId, String email) {
+    return generateToken(userId, email, 0);
+  }
+
+  public String generateToken(UUID userId, String email, long authVersion) {
     Instant now = Instant.now();
     return Jwts.builder()
         .subject(userId.toString())
         .claim("email", email)
         .claim("emailProofVersion", 2)
+        .claim("authVersion", authVersion)
         .issuedAt(Date.from(now))
         .expiration(Date.from(now.plus(expiry)))
         .signWith(key)
@@ -57,11 +62,15 @@ public class JwtService {
       if (!Integer.valueOf(2).equals(claims.get("emailProofVersion", Integer.class)))
         return Optional.empty();
       Date exp = claims.getExpiration();
+      Object rawVersion = claims.get("authVersion");
+      if (rawVersion != null && !(rawVersion instanceof Number)) return Optional.empty();
+      Number version = (Number) rawVersion;
       return Optional.of(
           new AuthUser(
               UUID.fromString(claims.getSubject()),
               claims.get("email", String.class),
-              exp == null ? null : exp.toInstant()));
+              exp == null ? null : exp.toInstant(),
+              version == null ? 0 : version.longValue()));
     } catch (JwtException | IllegalArgumentException e) {
       return Optional.empty();
     }

@@ -33,7 +33,7 @@ export function copyFrame(html) {
 
 export const normRole = (r) => {
   const v = String(r ?? '').toUpperCase();
-  return v === 'OWNER' || v === 'EDITOR' || v === 'VIEWER' ? v : null;
+  return v === 'OWNER' || v === 'EDITOR' || v === 'VIEWER' || v === 'COMMENTER' ? v : null;
 };
 
 /**

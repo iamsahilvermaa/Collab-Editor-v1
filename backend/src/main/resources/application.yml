@@ -48,6 +48,11 @@ management:
 # The page text itself lives in the Yjs updates (document_yjs_updates). documents.content is a copy
 # of it as HTML, written by one editor per document, for search, print and version history.
 collab:
+  mail:
+    provider: ${COLLAB_MAIL_PROVIDER:smtp}
+    brevo:
+      api-key: ${BREVO_API_KEY:}
+      from: ${BREVO_FROM_EMAIL:}
   persistence:
     auto-snapshot-interval: 5m   # at most one AUTO version per document in this time (of the text before the edits)
     max-auto-versions: 30        # limit of AUTO / PRE_RESTORE versions per document (MANUAL ones are never removed)
@@ -60,7 +65,7 @@ collab:
       max-violations: 100        # awareness frames dropped in a row before the connection is closed
 
   auth:
-    # Verification is mandatory in AuthService; SMTP is required for activation.
+    # Verification is mandatory in AuthService; A configured email provider is required for activation.
     block-disposable-emails: true
     # Step 1: signup only from these domains (leave empty = any domain, with MX check)
     allowed-email-domains: ${ALLOWED_EMAIL_DOMAINS:gmail.com,googlemail.com}

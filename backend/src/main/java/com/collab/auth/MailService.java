@@ -1,6 +1,16 @@
 package com.collab.auth;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.mail.internet.MimeMessage;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -13,13 +23,7 @@ import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
-/**
- * Sends email through configured SMTP. Missing SMTP is a delivery failure; no tokens are logged.
- *
- * <p>Step 3: earlier email failed silently. Now (1) an empty SMTP host is treated as "not set", (2)
- * on failure a {@link MailDeliveryException} is thrown and the user gets a clear message, (3) at
- * startup the SMTP login is checked and the reason is written to the log.
- */
+/** Sends transactional email through exactly one configured transport. */
 @Service
 public class MailService {
 
@@ -27,12 +31,27 @@ public class MailService {
 
   private final ObjectProvider<JavaMailSender> sender;
   private final String from;
+  private final String provider;
+  private final String apiKey;
+  private final String apiFrom;
+  private final HttpClient http =
+      HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+  private final ObjectMapper json = new ObjectMapper();
 
   public MailService(
       ObjectProvider<JavaMailSender> sender,
       @Value("${collab.mail.from:}") String configuredFrom,
-      @Value("${spring.mail.username:}") String smtpUser) {
+      @Value("${spring.mail.username:}") String smtpUser,
+      @Value("${collab.mail.provider:smtp}") String provider,
+      @Value("${collab.mail.brevo.api-key:}") String apiKey,
+      @Value("${collab.mail.brevo.from:}") String apiFrom) {
     this.sender = sender;
+    this.provider = provider.trim().toLowerCase(Locale.ROOT);
+    if (!this.provider.equals("smtp") && !this.provider.equals("api")) {
+      throw new IllegalArgumentException("COLLAB_MAIL_PROVIDER must be smtp or api");
+    }
+    this.apiKey = apiKey.trim();
+    this.apiFrom = apiFrom.trim();
     String chosen = !configuredFrom.isBlank() ? configuredFrom : smtpUser;
     this.from = chosen.isBlank() ? "no-reply@collab.local" : chosen.trim();
   }
@@ -42,6 +61,9 @@ public class MailService {
    * whose host is empty. That is not treated as "set".
    */
   public boolean isConfigured() {
+    if (provider.equals("api")) {
+      return !apiKey.isBlank() && !apiFrom.isBlank();
+    }
     JavaMailSender mailSender = sender.getIfAvailable();
     if (mailSender == null) {
       return false;
@@ -60,6 +82,12 @@ public class MailService {
   /** Once after startup: whether SMTP is up, written clearly to the log. */
   @EventListener(ApplicationReadyEvent.class)
   public void checkAtStartup() {
+    if (provider.equals("api")) {
+      if (isConfigured())
+        log.info("[mail] Brevo API selected; credentials configured (delivery not tested)");
+      else log.warn("[mail] Brevo API selected but BREVO_API_KEY or BREVO_FROM_EMAIL is missing");
+      return;
+    }
     if (!isConfigured()) {
       log.warn(
           "[mail] SMTP host or credentials not set; account verification and recovery delivery are unavailable.");
@@ -80,13 +108,24 @@ public class MailService {
     }
   }
 
-  public void sendVerification(String to, String link) {
+  public void sendVerification(String to, String code) {
     send(
         to,
         "CoDocs: verify your email",
-        "Open this link to verify your email and choose your password:\n\n"
-            + link
-            + "\n\nIf you did not request this, ignore this email.");
+        "Your email verification code is:\n\n"
+            + code
+            + "\n\nValid for 5 minutes. Enter it in CoDocs and choose your password."
+            + "\nDo not share this code. Ignore if you did not request it.");
+  }
+
+  public void sendPasswordReset(String to, String code) {
+    send(
+        to,
+        "CoDocs: password reset code",
+        "Your password reset code is:\n\n"
+            + code
+            + "\n\nValid for 5 minutes. Enter it only on CoDocs."
+            + "\nDo not share this code. Ignore if you did not request it.");
   }
 
   public void sendRecoveryCode(String to, String code) {
@@ -107,8 +146,21 @@ public class MailService {
             + "\n\nNo password or login token has been sent.");
   }
 
+  public void sendInvitation(String to, String url) {
+    send(
+        to,
+        "CoDocs: document invitation",
+        "You have been invited to collaborate in CoDocs. Sign in to accept:\n\n"
+            + url
+            + "\n\nIgnore this message if you were not expecting it.");
+  }
+
   private void send(String to, String subject, String text) {
-    if (!isConfigured()) throw new MailDeliveryException("SMTP is not configured", null);
+    if (!isConfigured()) throw new MailDeliveryException("Email provider is not configured", null);
+    if (provider.equals("api")) {
+      sendViaApi(to, subject, text);
+      return;
+    }
     try {
       JavaMailSender mailSender = sender.getObject();
       MimeMessage message = mailSender.createMimeMessage();
@@ -124,6 +176,46 @@ public class MailService {
         | java.io.UnsupportedEncodingException e) {
       log.warn("[mail] delivery failed: {}", e.getClass().getSimpleName());
       throw new MailDeliveryException("Email could not be sent", e);
+    }
+  }
+
+  static Map<String, Object> apiPayload(String from, String to, String subject, String text) {
+    return Map.of(
+        "sender",
+        Map.of("name", "CoDocs", "email", from),
+        "to",
+        List.of(Map.of("email", to)),
+        "subject",
+        subject,
+        "textContent",
+        text);
+  }
+
+  private void sendViaApi(String to, String subject, String text) {
+    try {
+      HttpRequest request =
+          HttpRequest.newBuilder(URI.create("https://api.brevo.com/v3/smtp/email"))
+              .timeout(Duration.ofSeconds(10))
+              .header("api-key", apiKey)
+              .header("Content-Type", "application/json")
+              .header("Accept", "application/json")
+              .POST(
+                  HttpRequest.BodyPublishers.ofString(
+                      json.writeValueAsString(apiPayload(apiFrom, to, subject, text))))
+              .build();
+      HttpResponse<Void> response = http.send(request, HttpResponse.BodyHandlers.discarding());
+      if (response.statusCode() < 200 || response.statusCode() >= 300) {
+        log.warn("[mail] Brevo rejected request (HTTP {})", response.statusCode());
+        throw new MailDeliveryException("Email could not be sent", null);
+      }
+      log.info("[mail] message accepted by Brevo API");
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new MailDeliveryException("Email delivery interrupted", null);
+    } catch (IOException | IllegalArgumentException e) {
+      // Do not log the request body, API key, or provider response.
+      log.warn("[mail] API delivery failed: {}", e.getClass().getSimpleName());
+      throw new MailDeliveryException("Email could not be sent", null);
     }
   }
 }

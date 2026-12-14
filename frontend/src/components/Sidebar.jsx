@@ -63,7 +63,7 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
             <Item icon={CircleHelp} label="Help & shortcuts" onClick={onHelp} />
             <Item icon={Logout} label="Sign out" onClick={() => onLogout()} />
             <button type="button" className="profile-row" onClick={onProfile} title="Profile and security" aria-label="Open profile and security">
-              <Avatar id={me?.id ?? myName} name={myName} size={25} />
+              <Avatar id={me?.id ?? myName} name={myName} image={me?.avatar} size={25} />
               <span><b>{myName}</b><small>{me?.email || 'Your account'}</small></span>
             </button>
           </div>
@@ -81,7 +81,7 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
               <Icon size={18} />
             </button>
           ))}
-          <button type="button" title="Profile and security" aria-label="Profile and security" onClick={onProfile}><Avatar id={me?.id ?? myName} name={myName} size={24} /></button>
+          <button type="button" title="Profile and security" aria-label="Profile and security" onClick={onProfile}><Avatar id={me?.id ?? myName} name={myName} image={me?.avatar} size={24} /></button>
           <button type="button" title="Sign out" aria-label="Sign out" onClick={() => onLogout()}><Logout size={18} /></button>
         </div>
       )}

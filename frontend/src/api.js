@@ -53,7 +53,9 @@ const asList = (r) => {
 export const api = {
   login: (email, password, code) =>
     request('POST', '/auth/login', code ? { email, password, code } : { email, password }),
-  verifyEmail: (token, password) => request('POST', '/auth/verify-email', { token, password }),
+  verifyEmail: (email, code, password) => request('POST', '/auth/verify-email', { email, code, password }),
+  forgotPassword: (email) => request('POST', '/auth/forgot-password', { email }),
+  resetPassword: (email, code, password) => request('POST', '/auth/reset-password', { email, code, password }),
   forgotEmail: (email) => request('POST', '/auth/forgot-email', { email }),
   startRecoveryEmail: (email, password, code) => request('POST', '/auth/recovery-email/start', { email, password, code }),
   confirmRecoveryEmail: (token) => request('POST', '/auth/recovery-email/confirm', { token }),
@@ -110,6 +112,20 @@ export const api = {
   editComment: (id, commentId, body) => request('PATCH', `/documents/${id}/comments/${commentId}`, body),
   deleteComment: (id, commentId) => request('DELETE', `/documents/${id}/comments/${commentId}`),
   resolveComment: (id, commentId, resolved) => request('PATCH', `/documents/${id}/comments/${commentId}/resolve`, { resolved }),
+
+  createInvite: (id, body) => request('POST', `/documents/${id}/invitations`, body),
+  listInvites: (id) => request('GET', `/documents/${id}/invitations`),
+  revokeInvite: (id, inviteId) => request('DELETE', `/documents/${id}/invitations/${inviteId}`),
+  previewInvite: (token) => request('POST', '/invitations/preview', { token }),
+  acceptInvite: (token) => request('POST', '/invitations/accept', { token }),
+  pendingInvites: () => request('GET', '/invitations/pending'),
+  declineInvite: (token) => request('POST', '/invitations/decline', {token}),
+  profile: () => request('GET', '/profiles/me'),
+  saveProfile: (displayName, bio, avatar) => request('PUT', '/profiles/me', { displayName, bio, avatar }),
+  profiles: (id) => request('GET', `/profiles/document/${id}`),
+  messages: (id, before) => request('GET', `/documents/${id}/messages${before ? '?before=' + encodeURIComponent(before) : ''}`),
+  sendMessage: (id, body) => request('POST', `/documents/${id}/messages`, { body }),
+  voiceIce: (id) => request('GET', `/documents/${id}/voice/ice`),
 
   // Bulk operations
   bulkTrash: (ids) => request('POST', '/documents/bulk/trash', ids),

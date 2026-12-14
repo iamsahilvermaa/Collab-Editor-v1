@@ -2,18 +2,17 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Send, Trash2, Check, EyeOff, Reply } from 'lucide-react';
 import { api } from '../api.js';
 
-const hhmm = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hhmm = (d) => new Date(d).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-export default function CommentsPanel({ docId, canEdit, meId, toast }) {
+export default function CommentsPanel({ docId, canEdit, meId, toast, isOwner }) {
   const [comments, setComments] = useState([]);
   const [replyTo, setReplyTo] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
-  useEffect(() => {
-    api.listComments(docId).then((cs) => setComments(cs || [])).catch(() => {});
-  }, [docId]);
+  const [loadError,setLoadError]=useState('');
+  useEffect(()=>{let alive=true;const refresh=()=>api.listComments(docId).then(cs=>{if(alive){setComments(cs||[]);setLoadError('');}}).catch(e=>{if(alive)setLoadError(e.message);});refresh();const timer=setInterval(refresh,8000);return()=>{alive=false;clearInterval(timer);};},[docId]);
 
   const buildTree = (cs) => {
     const byId = new Map();
@@ -55,7 +54,7 @@ export default function CommentsPanel({ docId, canEdit, meId, toast }) {
     if (!confirm('Delete this comment? Replies will be removed too.')) return;
     try {
       await api.deleteComment(docId, id);
-      setComments((cs) => cs.filter((x) => x.id !== id));
+      setComments((cs) => cs.filter((x) => x.id !== id && x.parentId !== id));
       if (editingId === id) setEditingId(null);
       toast('Comment deleted', 'ok');
     } catch (err) { toast(err.message, 'warn'); }
@@ -91,6 +90,7 @@ export default function CommentsPanel({ docId, canEdit, meId, toast }) {
           onChange={(e) => setText(e.target.value)}
           placeholder={replyTo ? 'Write a reply…' : 'Add a comment…'}
           rows={2}
+          maxLength={4000}
           disabled={!canEdit || busy}
           aria-label={replyTo ? 'Reply text' : 'Comment text'}
         />
@@ -101,15 +101,16 @@ export default function CommentsPanel({ docId, canEdit, meId, toast }) {
         </div>
       </form>
 
+      {loadError&&<p className="error" role="alert">{loadError}</p>}
       <div className="comments-list">
         {tree.length === 0 && <div className="muted small pad">No comments yet. Select text and add a comment to start a discussion.</div>}
         {tree.map((c) => (
           <div key={c.id} className={`comment-thread ${c.resolved ? 'resolved' : ''}`}>
-            <CommentItem c={c} canEdit={canEdit} meId={meId} editingId={editingId} onEdit={() => setEditingId(c.id)} onSave={(id, t) => saveEdit(id, t)} onDelete={removeComment} onResolve={toggleResolve} onReply={() => setReplyTo(c.id)} setEditingId={setEditingId} />
+            <CommentItem c={c} canEdit={canEdit} isOwner={isOwner} meId={meId} editingId={editingId} onEdit={() => setEditingId(c.id)} onSave={(id, t) => saveEdit(id, t)} onDelete={removeComment} onResolve={toggleResolve} onReply={() => setReplyTo(c.id)} setEditingId={setEditingId} />
             {c.replies.length > 0 && (
               <div className="comment-replies">
                 {c.replies.map((r) => (
-                  <CommentItem key={r.id} c={r} canEdit={canEdit} meId={meId} editingId={editingId} onEdit={() => setEditingId(r.id)} onSave={(id, t) => saveEdit(id, t)} onDelete={removeComment} onResolve={toggleResolve} comments={comments} setEditingId={setEditingId} />
+                  <CommentItem key={r.id} c={r} canEdit={canEdit} isOwner={isOwner} meId={meId} editingId={editingId} onEdit={() => setEditingId(r.id)} onSave={(id, t) => saveEdit(id, t)} onDelete={removeComment} onResolve={toggleResolve} comments={comments} setEditingId={setEditingId} />
                 ))}
               </div>
             )}
@@ -120,7 +121,7 @@ export default function CommentsPanel({ docId, canEdit, meId, toast }) {
   );
 }
 
-function CommentItem({ c, canEdit, meId, editingId, onEdit, onSave, onDelete, onResolve, onReply, setEditingId }) {
+function CommentItem({ c, canEdit, isOwner, meId, editingId, onEdit, onSave, onDelete, onResolve, onReply, setEditingId }) {
   const isAuthor = c.authorId === meId;
   const isEditing = editingId === c.id;
   const [localText, setLocalText] = useState(c.text);
@@ -144,12 +145,12 @@ function CommentItem({ c, canEdit, meId, editingId, onEdit, onSave, onDelete, on
               <button type="button" className="bare-icon danger" onClick={() => onDelete(c.id)} title="Delete"><Trash2 size={13} /></button>
             </>
           )}
-          {canEdit && (
+          {(isAuthor || isOwner) && (
             <button type="button" className="bare-icon" onClick={() => onResolve(c.id, c.resolved)} title={c.resolved ? 'Reopen' : 'Resolve'}>
               {c.resolved ? <EyeOff size={13} /> : <Check size={13} />}
             </button>
           )}
-          <button type="button" className="bare-icon" onClick={onReply} title="Reply"><Reply size={13} /></button>
+          {canEdit && onReply && <button type="button" className="bare-icon" onClick={onReply} title="Reply"><Reply size={13} /></button>}
         </span>
       </div>
       <div className="comment-body">

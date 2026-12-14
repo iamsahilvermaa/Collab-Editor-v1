@@ -454,7 +454,7 @@ export function SelectionBubble({ editor, onLink }) {
 }
 
 // ---- The Dock -------------------------------------------------------------------------------------
-export default function Dock({ editor, canEdit, styles = [], pageColor = '', onPage, onLink, onInsert, onAddComment, toast }) {
+export default function Dock({ editor, canEdit, styles = [], pageColor = '', onPage, onLink, onInsert, toast }) {
   useTick(editor);
   const [open, setOpen] = useState(null); // which card is open: 'style' | 'ink' | 'insert' | null
   const [imgUrl, setImgUrl] = useState('');
@@ -718,7 +718,6 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
               <Key label="Inline code" on={editor.isActive('code')} onClick={() => chain().toggleCode().run()}><Code size={15} /></Key>
               <Key label="Code block" on={editor.isActive('codeBlock')} onClick={() => chain().toggleCodeBlock().run()}><Code size={15} /></Key>
               <Key label="Clear formatting" onClick={() => chain().unsetAllMarks().run()}><Eraser size={15} /></Key>
-              <Key label="Comment" onClick={onAddComment}><span className="tb">!</span></Key>
             </div>
           </Anchor>
         </div>

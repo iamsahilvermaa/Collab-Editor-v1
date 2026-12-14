@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import PasswordRules, { isStrongPassword } from './PasswordRules.jsx';
 import { api } from '../api.js';
 import Modal from './Modal.jsx';
+import Avatar from './Avatar.jsx';
 
 const TABS = [
   { id: 'profile', label: 'Profile' },
@@ -29,6 +30,10 @@ export default function ProfileModal({ me, onClose, onUpdated, toast }) {
 
 function ProfileTab({ me, onUpdated, toast }) {
   const [name, setName] = useState(me.displayName || '');
+  const [bio,setBio]=useState(me.bio||'');
+  const [avatar,setAvatar]=useState(me.avatar||null);
+  const [processing,setProcessing]=useState(false);
+  const choosePicture=async e=>{const file=e.target.files?.[0];if(!file)return;setError('');setProcessing(true);try{if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)throw new Error('Choose a JPEG, PNG or WebP under 10 MB.');const bitmap=await createImageBitmap(file);try{const side=Math.min(bitmap.width,bitmap.height),canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,256,256);ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,256,256);setAvatar(canvas.toDataURL('image/jpeg',.82));}finally{bitmap.close();}}catch(err){setError(err.message||'Unable to read picture');}finally{setProcessing(false);e.target.value='';}};
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,7 +41,7 @@ function ProfileTab({ me, onUpdated, toast }) {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      const updated = await api.updateMe(name.trim());
+      const updated = await api.saveProfile(name.trim(),bio,avatar);
       onUpdated(updated);
       toast('Profile saved. Other people see the new name the next time you open a document.', 'ok');
     } catch (err) {
@@ -46,10 +51,12 @@ function ProfileTab({ me, onUpdated, toast }) {
 
   return (
     <form className="stack" onSubmit={save}>
+      <div className="profile-photo-row"><Avatar id={me.id} name={name} image={avatar} size={68}/><div><label className="profile-upload-label">{processing?'Preparing picture…':'Upload profile picture'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={choosePicture} disabled={processing||busy}/></label>{avatar&&<button type="button" className="secondary-btn" onClick={()=>setAvatar(null)}>Remove picture</button>}</div></div>
+      <label>Bio<textarea rows={3} maxLength={500} placeholder="Tell your teammates about yourself" value={bio} onChange={e=>setBio(e.target.value)}/><small className="muted">{bio.length}/500</small></label>
       <label>Email<div className="readonly-field">{me.email}{me.emailVerified === false ? ' (not verified)' : ''}</div></label>
       <label>Display name<input value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={50} required /></label>
       {error && <p className="error">{error}</p>}
-      <button className="primary-btn" disabled={busy || name.trim() === me.displayName}>{busy ? 'Saving…' : 'Save changes'}</button>
+      <button className="primary-btn" disabled={busy || processing || (name.trim() === me.displayName && bio === (me.bio||'') && avatar === (me.avatar||null))}>{busy ? 'Saving…' : 'Save changes'}</button>
     </form>
   );
 }

@@ -11,6 +11,7 @@ import DocDetailsModal from './components/DocDetailsModal.jsx';
 import ShareModal from './components/ShareModal.jsx';
 import ShortcutsModal from './components/ShortcutsModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
+import InviteDialog from './components/InviteDialog.jsx';
 import Toasts from './components/Toasts.jsx';
 import { clearLegacyDrafts } from './editing/legacyDrafts.js';
 import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
@@ -23,6 +24,8 @@ const readCollapsed = () => {
 export default function App() {
   const [verificationToken, setVerificationToken] = useState(() =>
     new URLSearchParams(window.location.hash.slice(1)).get('verify') || new URLSearchParams(window.location.search).get('verify'));
+  const [invite,setInvite] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('invite'));
+  const [pendingInvites,setPendingInvites]=useState([]);
   const [token, setTok] = useState(getToken());
   const [theme, setThemeState] = useState(getTheme);
   const [docs, setDocs] = useState(null);
@@ -118,7 +121,7 @@ const guard = useCallback((err) => {
   useEffect(() => {
     if (!token) return;
     reload();
-    api.me().then(setMe).catch(() => {});
+    Promise.all([api.me(),api.profile().catch(()=>({}))]).then(([account,profile])=>setMe({...account,...profile})).catch(guard);
     const file = pendingImport.current;
     pendingImport.current = null;
     if (file) importFile(file);
@@ -250,7 +253,7 @@ const guard = useCallback((err) => {
       KeyN: () => setNewOpen(true),
       KeyO: () => toggleNav(),
       KeyD: () => doc && duplicate(doc),
-      KeyR: () => doc && doc.role !== 'VIEWER' && setDetails(doc),
+      KeyR: () => doc && ['OWNER','EDITOR'].includes(doc.role) && setDetails(doc),
       KeyS: () => doc && star(doc),
     };
     const run = table[code];
@@ -267,6 +270,13 @@ const guard = useCallback((err) => {
     window.addEventListener('keydown', onKey, true); // capture: runs before the text box or the browser's own handling
     return () => window.removeEventListener('keydown', onKey, true);
   }, [token]);
+
+  const closeInvite = useCallback(() => {setInvite(null);const url=new URL(window.location.href);url.hash='';window.history.replaceState({},'',url);},[]);
+  const inviteAuthLost = useCallback(()=>logout('Sign in to accept your invitation.'),[logout]);
+  const acceptedInvite = async (res) => { setPendingInvites(old=>old.filter(x=>x.token!==invite));closeInvite();setView('all');setActive(null);try{setDocs(await api.listDocs());toast(`${res.title} is available on your dashboard`,'ok');}catch(e){guard(e);} };
+  useEffect(()=>{if(!token){setPendingInvites([]);return;}let live=true;const refresh=()=>api.pendingInvites().then(rows=>{if(live)setPendingInvites(rows);}).catch(()=>{});refresh();const timer=setInterval(refresh,30000);return()=>{live=false;clearInterval(timer);};},[token]);
+  const declinedInvite = async () => {await api.declineInvite(invite);setPendingInvites(old=>old.filter(x=>x.token!==invite));closeInvite();};
+  useEffect(()=>{const change=()=>{const v=new URLSearchParams(window.location.hash.slice(1)).get('invite');if(v)setInvite(v);};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
 
   if (!token || verificationToken) {
     return (
@@ -339,12 +349,14 @@ const guard = useCallback((err) => {
                 </button>
               </div>
             </header>
+            {pendingInvites.length>0&&<section className="dashboard-invites"><h3>Pending invitations ({pendingInvites.length})</h3>{pendingInvites.map(i=><div className="dashboard-invite" key={i.token}><div><strong>{i.title}</strong><small>{i.ownerName} · {i.role.toLowerCase()}</small></div><button type="button" className="secondary-btn" onClick={()=>setInvite(i.token)}>Review</button></div>)}</section>}
             <Workspace view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
           </>
         )}
       </main>
-      {profileOpen && me && <ProfileModal me={me} onClose={() => setProfileOpen(false)} onUpdated={setMe} toast={toast} />}
+      {profileOpen && me && <ProfileModal me={me} onClose={() => setProfileOpen(false)} onUpdated={value=>setMe(old=>({...old,...value}))} toast={toast} />}
       {details && <DocDetailsModal doc={details} onSave={saveDetails} onClose={() => setDetails(null)} />}
+      {invite && <InviteDialog invite={invite} onClose={closeInvite} onAccepted={acceptedInvite} onDeclined={declinedInvite} onAuthLost={inviteAuthLost} />}
       {shareDoc && <ShareModal doc={shareDoc} onClose={() => setShareDoc(null)} toast={toast} />}
       {helpOpen && <ShortcutsModal onClose={() => setHelpOpen(false)} />}
       {newOpen && <NewDocModal onCreate={create} onClose={() => setNewOpen(false)} />}

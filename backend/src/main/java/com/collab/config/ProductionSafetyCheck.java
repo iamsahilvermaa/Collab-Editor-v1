@@ -22,17 +22,50 @@ public class ProductionSafetyCheck {
 
   /** Old 2-argument path (without email check), for tests. */
   public ProductionSafetyCheck(String jwtSecret, String[] allowedOrigins) {
-    this(jwtSecret, allowedOrigins, false, "");
+    rejectProblems(problems(jwtSecret, allowedOrigins));
+  }
+
+  public ProductionSafetyCheck(
+      String jwtSecret,
+      String[] allowedOrigins,
+      String mailHost,
+      String mailUsername,
+      String mailPassword) {
+    this(jwtSecret, allowedOrigins, mailHost, mailUsername, mailPassword, "smtp", "", "");
   }
 
   @Autowired
   public ProductionSafetyCheck(
       @Value("${app.jwt.secret:}") String jwtSecret,
       @Value("${app.ws.allowed-origins:*}") String[] allowedOrigins,
-      @Value("${collab.auth.require-email-verification:true}")
-          boolean ignoredRequireEmailVerification,
-      @Value("${spring.mail.host:}") String mailHost) {
-    List<String> problems = problems(jwtSecret, allowedOrigins, true, mailHost);
+      @Value("${spring.mail.host:}") String mailHost,
+      @Value("${spring.mail.username:}") String mailUsername,
+      @Value("${spring.mail.password:}") String mailPassword,
+      @Value("${collab.mail.provider:smtp}") String provider,
+      @Value("${collab.mail.brevo.api-key:}") String apiKey,
+      @Value("${collab.mail.brevo.from:}") String apiFrom) {
+    List<String> issues = problems(jwtSecret, allowedOrigins);
+    String mode = provider == null ? "" : provider.trim().toLowerCase(Locale.ROOT);
+    if (mode.equals("smtp")) {
+      if (blank(mailHost) || blank(mailUsername) || blank(mailPassword)) {
+        issues.add(
+            "SMTP credentials are missing (env: SPRING_MAIL_HOST, SPRING_MAIL_USERNAME, SPRING_MAIL_PASSWORD)");
+      }
+    } else if (mode.equals("api")) {
+      if (blank(apiKey) || blank(apiFrom)) {
+        issues.add("Brevo credentials are missing (env: BREVO_API_KEY, BREVO_FROM_EMAIL)");
+      }
+    } else {
+      issues.add("COLLAB_MAIL_PROVIDER must be smtp or api");
+    }
+    rejectProblems(issues);
+  }
+
+  private static boolean blank(String value) {
+    return value == null || value.isBlank();
+  }
+
+  private static void rejectProblems(List<String> problems) {
     if (!problems.isEmpty()) {
       throw new IllegalStateException(
           "Production settings are not correct, so the app will not start:\n - "

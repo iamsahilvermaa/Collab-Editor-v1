@@ -161,20 +161,17 @@ public class DocumentService {
   private List<DocumentSummary> summarize(
       AuthUser user, List<Document> docs, Map<UUID, MemberRole> sharedRoles) {
     Set<UUID> starred = new HashSet<>(documents.findStarredIds(user.id()));
+    // Owners and last editors share one lookup instead of two cloud round trips.
     Map<UUID, String> ownerNames = new HashMap<>();
-    users
-        .findAllById(docs.stream().map(Document::getOwnerId).distinct().toList())
-        .forEach(u -> ownerNames.put(u.getId(), displayName(u)));
-    // Last editors
-    Map<UUID, String> lastEditorNames = new HashMap<>();
-    Set<UUID> lastEditorIds = new HashSet<>();
+    Set<UUID> peopleIds = new HashSet<>();
     docs.forEach(
         d -> {
-          if (d.getLastEditorId() != null) lastEditorIds.add(d.getLastEditorId());
+          peopleIds.add(d.getOwnerId());
+          if (d.getLastEditorId() != null) peopleIds.add(d.getLastEditorId());
         });
-    users
-        .findAllById(new ArrayList<>(lastEditorIds))
-        .forEach(u -> lastEditorNames.put(u.getId(), displayName(u)));
+    if (!peopleIds.isEmpty())
+      users.findAllById(peopleIds).forEach(u -> ownerNames.put(u.getId(), displayName(u)));
+    Map<UUID, String> lastEditorNames = ownerNames;
     // Last activity: the later of the last edit and the newest comment or reply.
     Map<UUID, Instant> commentActivity = new HashMap<>();
     if (!docs.isEmpty()) {
@@ -372,15 +369,19 @@ public class DocumentService {
     // Prevent moving a folder into one of its own descendants
     if (newParentId != null) {
       UUID current = newParentId;
+      Set<UUID> visited = new HashSet<>();
       while (current != null) {
+        if (!visited.add(current)) {
+          throw new IllegalArgumentException("Invalid folder hierarchy: cycle detected");
+        }
         if (Objects.equals(current, folderId)) {
           throw new IllegalArgumentException(
               "Cannot move a folder into one of its own descendants");
         }
         Folder parent =
             folders
-                .findById(current)
-                .orElseThrow(() -> new IllegalArgumentException("Parent folder not found"));
+                .findByIdAndOwnerId(current, user.id())
+                .orElseThrow(DocumentNotFoundException::new);
         current = parent.getParentId();
       }
     }
@@ -440,7 +441,7 @@ public class DocumentService {
   /** List all links for a document (owner only). */
   @Transactional(readOnly = true)
   public List<DocumentLinkInfo> listLinks(AuthUser user, UUID documentId) {
-    requireAccess(user, documentId);
+    requireOwner(requireAccess(user, documentId), "Only the owner can list share links");
     return links.findByDocumentId(documentId).stream()
         .map(
             l ->
@@ -465,6 +466,7 @@ public class DocumentService {
   /** Resolve a public link token to document access (VIEWER). Returns null if invalid/expired. */
   @Transactional(readOnly = true)
   public UUID resolveLink(String token) {
+    if (token == null || !token.matches("[a-fA-F0-9]{32}")) return null;
     DocumentLink link = links.findByToken(token).orElse(null);
     if (link == null || link.isExpired()) return null;
     return link.getDocumentId();
@@ -473,7 +475,16 @@ public class DocumentService {
   /** Add a comment (or reply) to a document. Caller must have access. */
   @Transactional
   public CommentResponse addComment(AuthUser user, UUID documentId, CommentRequest request) {
-    requireAccess(user, documentId);
+    Held held = requireAccess(user, documentId);
+    if (!held.access().canEdit() && held.access() != Access.COMMENTER) {
+      throw new DocumentAccessDeniedException("Viewers cannot add comments");
+    }
+    if (request.parentId() != null) {
+      DocumentComment parent =
+          comments.findById(request.parentId()).orElseThrow(DocumentNotFoundException::new);
+      if (!parent.getDocumentId().equals(documentId) || parent.getParentId() != null)
+        throw new InvalidShareException("Reply to a top-level comment in this document");
+    }
     DocumentComment c =
         new DocumentComment(documentId, request.parentId(), user.id(), request.text());
     c = comments.saveAndFlush(c);
@@ -547,17 +558,11 @@ public class DocumentService {
   public List<CommentResponse> listComments(AuthUser user, UUID documentId) {
     requireAccess(user, documentId);
     Map<UUID, String> authorNames = new HashMap<>();
-    List<DocumentComment> topLevel = comments.findTopLevelByDocument(documentId);
-    Set<UUID> authorIds = new HashSet<>();
-    topLevel.forEach(
-        c -> {
-          authorIds.add(c.getAuthorId());
-          comments.findReplies(c.getId()).forEach(r -> authorIds.add(r.getAuthorId()));
-        });
-    users
-        .findAllById(new java.util.ArrayList<>(authorIds))
-        .forEach(u -> authorNames.put(u.getId(), u.getDisplayName()));
-    return topLevel.stream()
+    List<DocumentComment> all = comments.findByDocumentIdOrderByCreatedAtAsc(documentId);
+    Set<UUID> authorIds =
+        all.stream().map(DocumentComment::getAuthorId).collect(Collectors.toSet());
+    users.findAllById(authorIds).forEach(u -> authorNames.put(u.getId(), u.getDisplayName()));
+    return all.stream()
         .map(
             c ->
                 toCommentResponse(
@@ -704,7 +709,7 @@ public class DocumentService {
     }
     return switch (role) {
       case EDITOR -> Access.EDITOR;
-      case COMMENTER -> Access.VIEWER; // commenters can read but not edit
+      case COMMENTER -> Access.COMMENTER; // commenters can read and comment, not edit
       case VIEWER -> Access.VIEWER;
     };
   }

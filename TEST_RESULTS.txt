@@ -1,0 +1,33 @@
+CoDocs integrated source upgrade - verification
+
+132 Java source files parsed; 0 syntax errors
+72 frontend JS/JSX modules parsed; final login JSX parsed.
+Full frontend test rerun:
+
+> collab-editor-frontend@0.1.0 test
+> node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs
+
+format helpers OK
+renderer OK
+balance OK
+print setup OK
+print sections OK
+typing tests passed
+legacy drafts tests passed
+listing tests passed
+listing helpers ok
+rich html helpers OK
+diff OK
+rich find OK
+page setup tests passed
+page color and default style tests passed
+custom style and section tests passed
+notes tests passed
+frames tests passed
+local backup tests passed
+seq tracker tests passed
+yjs provider tests passed
+batched updates and reconnect passed
+
+One intermediate Yjs leader-election timing assertion failed; rerun passed. No assertion removed.
+Backend compile, Maven tests, V17 application, Vite build, SMTP delivery, and cross-device WebRTC remain unverified. See UPGRADE_README.md.

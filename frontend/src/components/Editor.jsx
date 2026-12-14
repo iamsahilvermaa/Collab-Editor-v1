@@ -6,6 +6,7 @@ import { normRole } from '../rich/frames.js';
 import { openBackup } from '../rich/localBackup.js';
 import Avatar from './Avatar.jsx';
 import SidePanel from './SidePanel.jsx';
+import {MessageCircle as ChatIcon} from 'lucide-react';
 import LinkModal from './LinkModal.jsx';
 import PageSetupModal from './PageSetupModal.jsx';
 import PromptModal from './PromptModal.jsx';
@@ -30,7 +31,7 @@ import { Crown, Pencil } from './Icons.jsx';
 import { fmtWhen } from '../docs/listing.js';
 import { TypingSender, typingLabel } from '../editing/typing.js';
 
-const ROLE_ICON = { OWNER: Crown, EDITOR: Pencil, VIEWER: Eye };
+const ROLE_ICON = { OWNER: Crown, EDITOR: Pencil, VIEWER: Eye, COMMENTER: ChatIcon };
 const STALL_MS = 8000; // a change unconfirmed this long counts as stuck
 const SEED_RETRIES = 5; // tries to fetch the stored copy of the page before asking the person to retry
 const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
@@ -64,6 +65,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [events, setEvents] = useState([]);
   const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1020); // overlay on narrow screens, so start closed there
   const [tab, setTab] = useState('versions');
+  const [profiles,setProfiles]=useState({});
+  useEffect(()=>{let active=true;const refresh=()=>api.profiles(doc.id).then(rows=>{if(active)setProfiles(Object.fromEntries(rows.map(p=>[p.id,p])));}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{active=false;clearInterval(timer);};},[doc.id]);
   const [menuOpen, setMenuOpen] = useState(false); // the "more" menu next to the title
   const [view, setView] = useState(loadView); // font, size, zoom, spacing, alignment: only for this browser
   const [printPreview, setPrintPreview] = useState(null); // { html }
@@ -133,21 +136,6 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
       const f = pageSetup.footer || '';
       if (!f.includes('{page}')) updatePageSetup({ footer: f ? `${f} | {page}` : 'Page {page} of {pages}' });
       toast?.('Page numbers are in the footer. They show when you print or save as PDF.', 'ok');
-    }
-  };
-
-  const addComment = async () => {
-    if (readOnly) { toast?.('You can only look at this document.', 'warn'); return; }
-    const text = window.prompt('Enter your comment:');
-    if (text && text.trim()) {
-      try {
-        const comment = await api.addComment(doc.id, { text: text.trim() });
-        toast?.('Comment added', 'ok');
-        // Optionally, we could focus on the comment in the side panel or refresh the comments list
-        // For now, the comment will be visible in the CommentsPanel side panel
-      } catch (err) {
-        toast?.(err.message || 'Failed to add comment', 'warn');
-      }
     }
   };
 
@@ -502,7 +490,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
             </div>
             <div className="collab-presence inline">
               <div className="presence-avatars" aria-label="People in this document">
-                {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} size={24} />)}
+                {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} image={profiles[u.id]?.avatar} size={24} />)}
                 {more > 0 && <span className="avatar more">+{more}</span>}
               </div>
               <span className={`live-text ${status}`}>{peopleText}</span>
@@ -512,8 +500,9 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
             </div>
             <div className="rich-controls">
               {roleKnown && <span className="rolepill">{RoleIcon && <RoleIcon width={13} height={13} />}{cap(role)}</span>}
-              {roleKnown && !canEdit && <span className="chip warn"><Eye size={13} /> View only</span>}
+              {roleKnown && !canEdit && <span className="chip warn"><Eye size={13} /> {role==='COMMENTER'?'Comment only':'View only'}</span>}
               <button type="button" className="bare-icon" title="Find (Ctrl+F)" aria-label="Find in document" onClick={() => openFind(false)}><Search size={15} /></button>
+              <button type="button" className="bare-icon" title="Team chat and voice" aria-label="Team chat and voice" onClick={()=>openPanel('chat')}><ChatIcon size={16}/></button>
               <button type="button" className="bare-icon" title="Outline" aria-label="Document outline" onClick={() => openPanel('outline')}><ListFilter size={15} /></button>
               <button type="button" className="bare-icon" title="Version history" aria-label="Version history" onClick={() => openPanel('versions')}><History size={15} /></button>
               <span className="control-separator" />
@@ -582,7 +571,6 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                 onPage={(color) => { if (!updatePageSetup({ pageColor: color })) toast?.('You can only change the page color when you can edit.', 'info'); }}
                 onLink={openRichLink}
                 onInsert={insertSpecial}
-                onAddComment={addComment}
                 toast={toast}
               />
             </div>
@@ -609,7 +597,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
 
         {panelOpen && (
           <SidePanel
-            tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events}
+            tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} profiles={profiles}
             headings={headings} onJump={jumpTo} canEdit={canEdit} toast={toast} currentText={pageHtml}
             onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} onShare={() => onShare(doc)}
             onRestored={(html) => richRef.current?.restoreHtml(html)}

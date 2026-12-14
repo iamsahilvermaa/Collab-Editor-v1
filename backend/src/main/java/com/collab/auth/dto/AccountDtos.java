@@ -26,7 +26,8 @@ public final class AccountDtos {
   public record TwoFactorDisableRequest(@NotBlank String password, @NotBlank String code) {}
 
   public record VerifyEmailRequest(
-      @NotBlank @Size(max = 128) String token,
+      @NotBlank @Email @Size(max = 255) String email,
+      @NotBlank @jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}") String code,
       @NotBlank @Size(min = 8, max = 72) @StrongPassword String password) {}
 
   public record ResendVerificationRequest(@NotBlank @Email @Size(max = 255) String email) {}

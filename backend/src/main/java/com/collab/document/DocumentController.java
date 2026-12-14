@@ -34,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/documents")
@@ -172,7 +173,14 @@ public class DocumentController {
       @AuthenticationPrincipal AuthUser user,
       @PathVariable UUID folderId,
       @Valid @RequestBody MoveFolderRequest request) {
-    service.moveFolder(user, folderId, request.parentId());
+    if (folderId.equals(request.parentId())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot move a folder into itself");
+    }
+    try {
+      service.moveFolder(user, folderId, request.parentId());
+    } catch (IllegalArgumentException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ex.getMessage(), ex);
+    }
   }
 
   @DeleteMapping("/folders/{folderId}")

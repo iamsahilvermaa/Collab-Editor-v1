@@ -75,6 +75,13 @@ public class User {
   @Column(name = "backup_code_hashes")
   private String backupCodeHashes;
 
+  @Column(name = "auth_version", nullable = false)
+  private long authVersion;
+
+  public long getAuthVersion() {
+    return authVersion;
+  }
+
   protected User() {}
 
   public User(String email, String displayName, String passwordHash) {

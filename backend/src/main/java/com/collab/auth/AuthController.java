@@ -92,13 +92,25 @@ public class AuthController {
   @PostMapping("/verify-email")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
-    authService.verifyEmail(request.token(), request.password());
+    authService.verifyEmail(request.email(), request.code(), request.password());
   }
 
   @PostMapping("/resend-verification")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
     authService.resendVerification(request.email());
+  }
+
+  @PostMapping("/forgot-password")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void forgotPassword(@Valid @RequestBody ResendVerificationRequest request) {
+    authService.forgotPassword(request.email());
+  }
+
+  @PostMapping("/reset-password")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void resetPassword(@Valid @RequestBody VerifyEmailRequest request) {
+    authService.resetPassword(request.email(), request.code(), request.password());
   }
 
   @PostMapping("/recovery-email/start")

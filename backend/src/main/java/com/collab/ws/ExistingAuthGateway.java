@@ -35,7 +35,10 @@ public class ExistingAuthGateway implements CollabAuthGateway {
             authUser ->
                 users
                     .findById(authUser.id())
-                    .filter(user -> user.isEmailVerified())
+                    .filter(
+                        user ->
+                            user.isEmailVerified()
+                                && user.getAuthVersion() == authUser.authVersion())
                     .map(
                         user ->
                             new WsUser(user.getId(), user.getDisplayName(), authUser.expiresAt())));

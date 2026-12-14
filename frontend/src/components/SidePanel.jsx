@@ -1,11 +1,12 @@
+import {useEffect,useState} from 'react';
 import { Activity, History, ListFilter, UserPlus, Users, MessageCircle } from 'lucide-react';
 import Avatar from './Avatar.jsx';
 import VersionsPanel from './VersionsPanel.jsx';
-import CommentsPanel from './CommentsPanel.jsx';
+import ConversationPanel from './ConversationPanel.jsx';
 
 const TABS = [
   { id: 'versions', label: 'History', Icon: History },
-  { id: 'comments', label: 'Comments', Icon: MessageCircle },
+  { id: 'chat', label: 'Chat', Icon: MessageCircle },
   { id: 'outline', label: 'Outline', Icon: ListFilter },
   { id: 'people', label: 'People', Icon: Users },
   { id: 'activity', label: 'Activity', Icon: Activity },
@@ -15,21 +16,24 @@ const hhmm = (d) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit
 
 // Right-hand panel of the editor: version history, headings outline, who is here, and a short
 // activity log (joins, leaves, role and title changes).
-export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner, onShare, currentText, onRestored, onBeforeVersion }) {
+export default function SidePanel({ tab, setTab, docId, users, meId, events, headings, onJump, canEdit, toast, onClose, isOwner, onShare, currentText, onRestored, onBeforeVersion, profiles }) {
+  const [chatStarted,setChatStarted]=useState(tab==='chat');
+  const [unread,setUnread]=useState(0);
+  useEffect(()=>{if(tab==='chat'){setChatStarted(true);setUnread(0);}},[tab]);
   return (
     <aside className="right-panel" aria-label="Document panel">
       <div className="right-panel-top">
         <div className="right-tabs" role="tablist">
           {TABS.map(({ id, label, Icon }) => (
             <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-              <Icon size={14} /> {label}
+              <Icon size={14} /> {label}{id==='chat'&&unread>0&&<span className="chat-unread">{Math.min(unread,99)}</span>}
             </button>
           ))}
         </div>
       </div>
       <div className="side-body">
         {tab === 'versions' && <VersionsPanel docId={docId} canRestore={canEdit} canCreate={canEdit} toast={toast} currentText={currentText} onRestored={onRestored} onBeforeVersion={onBeforeVersion} />}
-        {tab === 'comments' && <CommentsPanel docId={docId} canEdit={canEdit} meId={meId} toast={toast} />}
+        {chatStarted && <div className="chat-tab-wrap" hidden={tab!=='chat'}><ConversationPanel docId={docId} meId={meId} visible={tab==='chat'} profiles={profiles} onUnread={()=>setUnread(n=>n+1)}/></div>}
         {tab === 'outline' && (
           <ul className="outline">
             {headings.length === 0 && <li className="muted small pad">Headings in this document show up here. Use Title or Heading 1–6, then click a row to jump.</li>}
@@ -46,7 +50,7 @@ export default function SidePanel({ tab, setTab, docId, users, meId, events, hea
             <ul className="people">
               {users.map((u) => (
                 <li key={u.id}>
-                  <Avatar id={u.id} name={u.name} size={28} />
+                  <Avatar id={u.id} name={u.name} image={profiles?.[u.id]?.avatar} size={28} />
                   <div className="grow">
                     <div className="ellipsis">{u.name}{u.id === meId && <span className="muted"> (you)</span>}</div>
                     <div className="muted small">{cap(u.role) || 'Member'}</div>

@@ -4,7 +4,8 @@ package com.collab.document;
 public enum Access {
   VIEWER,
   EDITOR,
-  OWNER;
+  OWNER,
+  COMMENTER;
 
   public boolean canEdit() {
     return this == EDITOR || this == OWNER;

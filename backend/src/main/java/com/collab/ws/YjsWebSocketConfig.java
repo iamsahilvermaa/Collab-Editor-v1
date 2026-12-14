@@ -13,14 +13,17 @@ public class YjsWebSocketConfig implements WebSocketConfigurer {
 
   private final YjsRelayHandler handler;
   private final DocumentHandshakeInterceptor interceptor;
+  private final ConversationSocket conversation;
   private final String[] allowedOrigins;
 
   public YjsWebSocketConfig(
       YjsRelayHandler handler,
       DocumentHandshakeInterceptor interceptor,
+      ConversationSocket conversation,
       @Value("${app.ws.allowed-origins:*}") String[] allowedOrigins) {
     this.handler = handler;
     this.interceptor = interceptor;
+    this.conversation = conversation;
     this.allowedOrigins = allowedOrigins;
   }
 
@@ -28,6 +31,10 @@ public class YjsWebSocketConfig implements WebSocketConfigurer {
   public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
     registry
         .addHandler(handler, "/ws/yjs/*")
+        .addInterceptors(interceptor)
+        .setAllowedOriginPatterns(allowedOrigins);
+    registry
+        .addHandler(conversation, "/ws/conversation/*")
         .addInterceptors(interceptor)
         .setAllowedOriginPatterns(allowedOrigins);
   }

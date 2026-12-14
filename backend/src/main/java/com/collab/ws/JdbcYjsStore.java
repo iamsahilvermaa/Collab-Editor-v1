@@ -31,23 +31,19 @@ public class JdbcYjsStore implements YjsStore {
   @Override
   public long append(UUID documentId, byte[] data) {
     try {
+      // PostgreSQL executes this statement atomically. The head row is locked until the
+      // insert commits, preserving gap-free sequence numbers without separate SQL round trips.
       Long seq =
-          tx.execute(
-              status -> {
-                Long next =
-                    jdbc.queryForObject(
-                        "INSERT INTO document_yjs_head (document_id, seq) VALUES (?, 1) "
-                            + "ON CONFLICT (document_id) DO UPDATE SET seq = document_yjs_head.seq + 1 "
-                            + "RETURNING seq",
-                        Long.class,
-                        documentId);
-                jdbc.update(
-                    "INSERT INTO document_yjs_updates (document_id, seq, data) VALUES (?, ?, ?)",
-                    documentId,
-                    next,
-                    data);
-                return next;
-              });
+          jdbc.queryForObject(
+              "WITH next_seq AS ("
+                  + "INSERT INTO document_yjs_head (document_id, seq) VALUES (?, 1) "
+                  + "ON CONFLICT (document_id) DO UPDATE SET seq = document_yjs_head.seq + 1 "
+                  + "RETURNING document_id, seq) "
+                  + "INSERT INTO document_yjs_updates (document_id, seq, data) "
+                  + "SELECT document_id, seq, ? FROM next_seq RETURNING seq",
+              Long.class,
+              documentId,
+              data);
       if (seq == null) {
         throw new IllegalStateException("no sequence number returned");
       }

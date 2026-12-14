@@ -64,6 +64,20 @@ class ProductionSafetyCheckTest {
   }
 
   @Test
+  void productionRequiresMailCredentials() {
+    assertThatThrownBy(
+            () -> new ProductionSafetyCheck(GOOD_SECRET, GOOD_ORIGINS, "smtp.gmail.com", "", ""))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("SMTP credentials");
+  }
+
+  @Test
+  void productionWithMailCredentialsStartsFine() {
+    new ProductionSafetyCheck(
+        GOOD_SECRET, GOOD_ORIGINS, "smtp.gmail.com", "test@example.com", "test-password");
+  }
+
+  @Test
   void verificationOnWithoutSmtpIsRejected() {
     assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "")).hasSize(1);
     assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "  ")).hasSize(1);
@@ -74,5 +88,36 @@ class ProductionSafetyCheckTest {
     assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, true, "smtp.gmail.com"))
         .isEmpty();
     assertThat(ProductionSafetyCheck.problems(GOOD_SECRET, GOOD_ORIGINS, false, "")).isEmpty();
+  }
+
+  @Test
+  void apiModeDoesNotRequireSmtpCredentials() {
+    new ProductionSafetyCheck(
+        GOOD_SECRET, GOOD_ORIGINS, "", "", "", "api", "test-key", "sender@example.com");
+  }
+
+  @Test
+  void apiModeRejectsMissingCredentialsEvenWhenSmtpIsConfigured() {
+    assertThatThrownBy(
+            () ->
+                new ProductionSafetyCheck(
+                    GOOD_SECRET,
+                    GOOD_ORIGINS,
+                    "smtp.gmail.com",
+                    "test@example.com",
+                    "password",
+                    "api",
+                    "",
+                    ""))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("BREVO_API_KEY");
+  }
+
+  @Test
+  void unknownProviderIsRejected() {
+    assertThatThrownBy(
+            () -> new ProductionSafetyCheck(GOOD_SECRET, GOOD_ORIGINS, "", "", "", "auto", "", ""))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("COLLAB_MAIL_PROVIDER");
   }
 }
