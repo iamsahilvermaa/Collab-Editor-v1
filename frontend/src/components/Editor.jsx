@@ -13,7 +13,8 @@ import PromptModal from './PromptModal.jsx';
 import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
 import PointerLayer from '../rich/PointerLayer.jsx';
 import { collectNotes, collectEndnotes, collectBookmarks, insertOrUpdateBibliography, notesHtml, endnotesHtml } from '../rich/notes.js';
-import { customStyleCss, paperStyle } from '../rich/pageSetup.js';
+import { addDocumentPage } from '../rich/useManualPages.js';
+import { customStyleCss, pageSizeLabel, paperStyle, SIZES } from '../rich/pageSetup.js';
 import SectionModal from './SectionModal.jsx';
 import { usePageSetup } from '../rich/usePageSetup.js';
 import Dock from '../rich/Dock.jsx';
@@ -42,7 +43,7 @@ const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 //   * my name and role, role changes and renames: INFO frames from the server,
 //   * the HTML copy used for search, versions and print: sent to the server with a COPY frame.
 // A document that existed before the Yjs move is seeded from its stored HTML, fetched over REST.
-export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts }) {
+export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts, fileImport }) {
   const [status, setStatus] = useState('connecting'); // connecting | online | offline
   const [synced, setSynced] = useState(false); // the stored page has arrived at least once
   const [role, setRole] = useState(() => normRole(doc.role));
@@ -63,7 +64,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const paperRef = useRef(null); // the page element, for the pointer layer
   const [typingNames, setTypingNames] = useState([]);
   const [events, setEvents] = useState([]);
-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1020); // overlay on narrow screens, so start closed there
+  const [panelOpen, setPanelOpen] = useState(false); // leave the full writing area open until the side panel is requested
   const [tab, setTab] = useState('versions');
   const [profiles,setProfiles]=useState({});
   useEffect(()=>{let active=true;const refresh=()=>api.profiles(doc.id).then(rows=>{if(active)setProfiles(Object.fromEntries(rows.map(p=>[p.id,p])));}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{active=false;clearInterval(timer);};},[doc.id]);
@@ -119,6 +120,12 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   // Page layout: size, margins, columns, header / footer, watermark (shared through Yjs), and the
   // dialogs for page setup, footnotes and citations.
   const [pageSetup, updatePageSetup] = usePageSetup(yjs);
+  const seededPaperSize = useRef(false);
+  useEffect(() => {
+    if (!doc.initialPaperSize || !yjs || readOnly || seededPaperSize.current) return;
+    const map = yjs.doc.getMap('pageSetup');
+    if (map.has('v') || updatePageSetup({ size: doc.initialPaperSize })) seededPaperSize.current = true;
+  }, [doc.initialPaperSize, yjs, readOnly, updatePageSetup, status]);
   const [layoutDialog, setLayoutDialog] = useState(null); // 'pageSetup' | 'footnote' | 'citation'
   const insertSpecial = (kind) => {
     if (kind === 'section') {
@@ -450,6 +457,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
           <b>{doc.title || 'Untitled'}</b>
         </div>
         <div className="topbar-actions">
+          {fileImport}
           <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
             {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
           </div>
@@ -466,6 +474,12 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
       <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
         <section className="editor-main">
           <div className="doc-topline compact">
+            {!readOnly && <button type="button" className="secondary-btn codocs-add-page" disabled={!richEditor}
+              onMouseDown={event => event.preventDefault()} onClick={() => addDocumentPage(richEditor)}>+ Add Page</button>}
+            <select className="codocs-paper-size" aria-label="Paper size" title="Paper size" value={pageSetup.size} disabled={readOnly}
+              onChange={event => updatePageSetup({ size: event.target.value })}>
+              {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{pageSizeLabel(size)}</option>)}
+            </select>
             <div className="doc-title-wrap">
               <button type="button" className="back-btn" onClick={() => onExit()} title="Back to documents" aria-label="Back to documents"><ArrowLeft size={16} /></button>
               {canEdit

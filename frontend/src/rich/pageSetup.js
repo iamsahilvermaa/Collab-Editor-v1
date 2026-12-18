@@ -14,7 +14,13 @@ export const SIZES = {
   a3: { label: 'A3', w: 297, h: 420 },
   letter: { label: 'Letter', w: 215.9, h: 279.4 },
   legal: { label: 'Legal', w: 215.9, h: 355.6 },
+  b5: { label: 'B5 (ISO)', w: 176, h: 250 },
+  executive: { label: 'Executive', w: 184.15, h: 266.7 },
+  tabloid: { label: 'Tabloid', w: 279.4, h: 431.8 },
 };
+
+const sizeOrDefault = (id) => Object.hasOwn(SIZES, id) ? SIZES[id] : SIZES.a4;
+export const pageSizeLabel = ({ label, w, h }) => `${label} (${w} × ${h} mm)`;
 
 export const MARGIN_PRESETS = {
   normal: { top: 25, right: 25, bottom: 25, left: 25 },
@@ -85,7 +91,7 @@ const num = (v, min, max, fallback) => {
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max);
 
 export function pageDims(s) {
-  const size = SIZES[s.size] || SIZES.a4;
+  const size = sizeOrDefault(s.size);
   return s.orientation === 'landscape' ? { w: size.h, h: size.w } : { w: size.w, h: size.h };
 }
 
@@ -222,7 +228,7 @@ export function sectionsCss(setup, sections) {
     const cols = sec.columns || s.columns;
     css += cols > 1 ? `.doc-section.s${i}{column-count:${cols};column-gap:${s.columnGap}mm}` : `.doc-section.s${i}{column-count:1}`;
     if (i > 0 && (sec.orientation || sec.margins)) {
-      const size = SIZES[s.size] || SIZES.a4;
+      const size = sizeOrDefault(s.size);
       const landscape = (sec.orientation || s.orientation) === 'landscape';
       const m = sec.margins ? MARGIN_PRESETS[sec.margins] : s.margins;
       css += `@page p${i}{size:${landscape ? size.h : size.w}mm ${landscape ? size.w : size.h}mm;margin:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm}.doc-section.s${i}{page:p${i}}`;
@@ -236,7 +242,7 @@ export function normalizeSetup(raw) {
   const r = raw && typeof raw === 'object' ? raw : {};
   const m = r.margins && typeof r.margins === 'object' ? r.margins : {};
   const s = {
-    size: SIZES[r.size] ? r.size : DEFAULT_SETUP.size,
+    size: Object.hasOwn(SIZES, r.size) ? r.size : DEFAULT_SETUP.size,
     orientation: r.orientation === 'landscape' ? 'landscape' : 'portrait',
     margins: {
       top: num(m.top, 0, 60, 25),
@@ -273,22 +279,28 @@ export function normalizeSetup(raw) {
 /** CSS variables for the page on screen. */
 export function paperStyle(setup, zoom = 100) {
   const s = normalizeSetup(setup);
-  const { w } = pageDims(s);
+  const { w, h } = pageDims(s);
+  const zoomPercent = num(zoom, 25, 400, 100) || 100;
+  const scaledMm = (mm) => `${Math.round(mm * zoomPercent) / 100}mm`;
   const look = {};
   if (s.pageColor) look['--doc-page'] = s.pageColor;
   if (s.bodyFont) look['--doc-font'] = FONTS.find((f) => f.id === s.bodyFont).css;
-  if (s.bodySize) look['--doc-size'] = `${Math.round(s.bodySize * (Number(zoom) || 100)) / 100}px`;
+  if (s.bodySize) look['--doc-size'] = `${Math.round(s.bodySize * zoomPercent) / 100}px`;
   if (s.bodyLine) look['--doc-lh'] = s.bodyLine;
   if (s.bodyGap !== null) { look['--doc-gap'] = `${s.bodyGap}px`; look['--doc-gap-top'] = '0px'; }
   return {
     ...look,
     '--paper-w': `${w}mm`,
-    '--m-top': `${s.margins.top}mm`,
-    '--m-right': `${s.margins.right}mm`,
-    '--m-bottom': `${s.margins.bottom}mm`,
-    '--m-left': `${s.margins.left}mm`,
+    '--paper-h': `${h}mm`,
+    '--paper-scaled-w': scaledMm(w),
+    '--paper-scaled-h': scaledMm(h),
+    '--paper-fit-h': `${Math.round(h / w * 100000) / 1000}cqw`,
+    '--m-top': scaledMm(s.margins.top),
+    '--m-right': scaledMm(s.margins.right),
+    '--m-bottom': scaledMm(s.margins.bottom),
+    '--m-left': scaledMm(s.margins.left),
     '--cols': s.columns,
-    '--col-gap': `${s.columnGap}mm`,
+    '--col-gap': scaledMm(s.columnGap),
   };
 }
 

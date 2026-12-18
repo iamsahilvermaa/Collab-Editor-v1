@@ -8,6 +8,7 @@ import { safeHref } from '../editing/format.js';
 import { SelectionBubble } from './Dock.jsx';
 import { collabExtensions } from './collab.js';
 import { seedUpdate } from './yjsSeed.js';
+import { useManualPages } from './useManualPages.js';
 import './rich.css';
 
 // The page itself: a Tiptap editor that shows bold, italic, tables, lists and images as you type.
@@ -122,6 +123,7 @@ const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, rea
     },
   });
   editorRef.current = editor;
+  useManualPages(editor);
 
   // Never leave the copy unsent: when the tab is hidden or closed, or this page goes away.
   useEffect(() => {

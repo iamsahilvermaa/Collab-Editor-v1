@@ -1,0 +1,78 @@
+/* Physical page proportions, fitted to the writing viewport when it is narrow.
+   Manual breaks separate sheets on screen; print also paginates long text. */
+.paper-scroll.rich-scroll {
+  container-type: inline-size;
+  padding-bottom: 68px;
+}
+
+.paper.text-paper.rich-paper.sized {
+  --screen-paper-width: var(--paper-scaled-w, var(--paper-w, 210mm));
+  --screen-paper-height: var(--paper-scaled-h, var(--paper-h, 297mm));
+  width: min(100%, var(--screen-paper-width));
+  max-width: none;
+  min-height: var(--screen-paper-height);
+  min-height: min(var(--screen-paper-height), var(--paper-fit-h, 141.429cqw));
+  flex: none;
+  box-sizing: border-box;
+}
+
+.paper.text-paper.rich-paper.sized .rich-content {
+  min-height: clamp(96px, 25cqw, 240px);
+}
+
+@media (max-width: 760px) {
+  .paper.text-paper.rich-paper.sized {
+    padding: min(20px, var(--m-top, 20px)) min(16px, var(--m-right, 16px))
+      min(36px, var(--m-bottom, 36px)) min(16px, var(--m-left, 16px));
+  }
+}
+
+/* Separate the sheets visually at manual breaks without changing the saved HTML. */
+.paper.text-paper.rich-paper.sized {
+  --page-edge-left: var(--m-left, 25mm);
+  --page-edge-right: var(--m-right, 25mm);
+  --page-edge-top: var(--m-top, 25mm);
+}
+
+.rich-paper.sized .rich-root { padding-bottom: var(--last-page-fill, 0px); }
+
+.rich-paper.sized .rich-content > hr[data-page-break][data-next-page] {
+  --page-gutter: 20px;
+  display: block;
+  clear: both;
+  column-span: all;
+  border: 0;
+  margin: 0;
+  height: calc(var(--page-remainder, 0px) + var(--page-gutter) + var(--page-edge-top));
+}
+
+.rich-paper.sized .rich-content > hr[data-page-break][data-next-page]::after {
+  content: attr(data-next-page);
+  display: grid;
+  place-items: center;
+  left: calc(-1 * var(--page-edge-left));
+  right: calc(-1 * var(--page-edge-right));
+  top: var(--page-remainder, 0px);
+  height: var(--page-gutter);
+  padding: 0 4px;
+  transform: none;
+  box-sizing: border-box;
+  background: var(--bg, #eeedf5);
+  border-block: 1px solid var(--line2, #cdc9dc);
+  text-align: center;
+  color: var(--text2, #524b6b);
+}
+
+.rich-paper.sized .rich-content > hr[data-page-break].ProseMirror-selectednode::after {
+  border-color: var(--accent, #785acd);
+}
+
+.codocs-add-page { white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .paper.text-paper.rich-paper.sized {
+    --page-edge-left: min(16px, var(--m-left, 16px));
+    --page-edge-right: min(16px, var(--m-right, 16px));
+    --page-edge-top: min(20px, var(--m-top, 20px));
+  }
+}

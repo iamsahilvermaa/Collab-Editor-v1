@@ -1,11 +1,36 @@
 // New building blocks for page layout: page / section breaks, footnotes and citations.
 // They are normal Tiptap nodes, so they are shared live through Yjs and survive in the HTML copy.
 import { Node } from '@tiptap/core';
+import { Fragment } from '@tiptap/pm/model';
+import { TextSelection } from '@tiptap/pm/state';
 import { citationLabel } from './notes.js';
 import { cleanSection, sectionLabel } from './pageSetup.js';
 
 const attr = (htmlName) => ({ default: '', rendered: false, parseHTML: (el) => el.getAttribute(htmlName) || '' });
 const clip = (v, n) => String(v ?? '').slice(0, n);
+
+export function appendPage(tr) {
+  const { pageBreak, paragraph } = tr.doc.type.schema.nodes;
+  const end = tr.doc.content.size;
+  // A trailing break from an older document may not yet have a writable block.
+  const nodes = [
+    ...(tr.doc.lastChild?.type === pageBreak ? [paragraph.create()] : []),
+    pageBreak.create(),
+    paragraph.create(),
+  ];
+  tr.insert(end, Fragment.fromArray(nodes));
+  return tr.setSelection(TextSelection.create(tr.doc, tr.doc.content.size - 1));
+}
+
+function pageBreakAttrs(node) {
+  if (node.attrs.kind !== 'section') return { 'data-page-break': 'page' };
+  const sec = cleanSection(node.attrs);
+  const attrs = { 'data-page-break': 'section', 'data-label': sectionLabel(sec) };
+  if (sec.columns) attrs['data-columns'] = String(sec.columns);
+  if (sec.orientation) attrs['data-orientation'] = sec.orientation;
+  if (sec.margins) attrs['data-margins'] = sec.margins;
+  return attrs;
+}
 
 // A hard break: the next text starts on a new printed page. A "section" break is a page break that is
 // labelled differently, and it can set columns, orientation and margins for the text after it (see
@@ -25,17 +50,37 @@ export const PageBreak = Node.create({
     };
   },
   parseHTML() { return [{ tag: 'hr[data-page-break]', priority: 1000 }]; },
-  renderHTML({ node }) {
-    if (node.attrs.kind !== 'section') return ['hr', { 'data-page-break': 'page' }];
-    const sec = cleanSection(node.attrs);
-    const attrs = { 'data-page-break': 'section', 'data-label': sectionLabel(sec) };
-    if (sec.columns) attrs['data-columns'] = String(sec.columns);
-    if (sec.orientation) attrs['data-orientation'] = sec.orientation;
-    if (sec.margins) attrs['data-margins'] = sec.margins;
-    return ['hr', attrs];
+  renderHTML({ node }) { return ['hr', pageBreakAttrs(node)]; },
+  addNodeView() {
+    return ({ node, view }) => {
+      const dom = view.dom.ownerDocument.createElement('hr');
+      let old = {};
+      const render = (current) => {
+        const next = pageBreakAttrs(current);
+        for (const name in old) if (!(name in next)) dom.removeAttribute(name);
+        for (const [name, value] of Object.entries(next)) dom.setAttribute(name, value);
+        old = next;
+      };
+      render(node);
+      return {
+        dom,
+        update(next) {
+          if (node.type !== next.type) return false;
+          render(next);
+          return true;
+        },
+        // Spacing and page numbers are screen-only, not document content.
+        ignoreMutation: ({ type }) => type === 'attributes',
+      };
+    };
   },
   addCommands() {
     return {
+      appendPage: () => ({ tr, dispatch, editor }) => {
+        if (!editor.isEditable) return false;
+        if (dispatch) appendPage(tr);
+        return true;
+      },
       insertPageBreak: (kind = 'page', layout = {}) => ({ commands }) => commands.insertContent({
         type: 'pageBreak',
         attrs: kind === 'section' ? { kind, ...cleanSection(layout) } : { kind },

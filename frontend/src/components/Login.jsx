@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowRight, BookOpen, Download, History, Lock, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { api } from '../api.js';
+import { IMPORT_ACCEPT } from '../docs/importFile.js';
 import PasswordRules, { isStrongPassword } from './PasswordRules.jsx';
 
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
@@ -10,7 +11,7 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
 //   signup - email, then name + password
 //   code   - second step: the 6-digit authenticator code (or a backup code)
 //   verify - email OTP after sign-up, with a resend button
-// A text file dropped on the picture is handed to the app, which imports it as a new document once
+// A file dropped on the picture is handed to the app, which imports it as a new document once
 // the person is signed in (onLogin(token, file)).
 export default function Login({ onLogin, verificationToken, onVerificationDone }) {
   const [mode, setMode] = useState(verificationToken ? 'legacy' : 'login');
@@ -163,10 +164,10 @@ export default function Login({ onLogin, verificationToken, onVerificationDone }
             <button type="button" className="demo-dropzone" onClick={() => fileInputRef.current?.click()}>
               <span className="drop-icon"><Download size={19} /></span>
               <b>{dropped ? dropped.name : 'Drop a document here'}</b>
-              <small>{dropped ? 'Sign in and it opens as a new document' : 'or click to choose a text file (.txt, .md)'}</small>
+              <small>{dropped ? 'Sign in and it opens as a new document' : 'or click to choose a PDF, text file, Word document or image'}</small>
               <span className="dropzone-underline" />
             </button>
-            <input ref={fileInputRef} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" className="hidden-file-input" onChange={(e) => acceptFile(e.target.files?.[0])} />
+            <input ref={fileInputRef} type="file" accept={IMPORT_ACCEPT} className="hidden-file-input" onChange={(e) => acceptFile(e.target.files?.[0])} />
             <div className="live-chip"><span /> 3 people editing <div className="mini-avatars"><i>SV</i><i>MC</i><i>JL</i></div></div>
           </div>
         </section>

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
+    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/docs/importFile.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/manualPages.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
   },
   "dependencies": {
     "@tiptap/core": "^2.11.5",
@@ -34,7 +34,9 @@
     "@tiptap/pm": "^2.11.5",
     "@tiptap/react": "^2.11.5",
     "@tiptap/starter-kit": "^2.11.5",
+    "fflate": "0.8.2",
     "lucide-react": "^0.468.0",
+    "pdfjs-dist": "5.7.284",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

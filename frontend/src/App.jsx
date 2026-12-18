@@ -13,7 +13,12 @@ import ShortcutsModal from './components/ShortcutsModal.jsx';
 import ProfileModal from './components/ProfileModal.jsx';
 import InviteDialog from './components/InviteDialog.jsx';
 import Toasts from './components/Toasts.jsx';
+import GuestWorkspace from './components/GuestWorkspace.jsx';
+import FileImport from './components/FileImport.jsx';
+import { importToHtml, readImportFile } from './docs/importFile.js';
+import { DOCUMENT_LIMIT, draftTitle, readDrafts, writeDraft } from './docs/guestDrafts.js';
 import { clearLegacyDrafts } from './editing/legacyDrafts.js';
+import { cleanHtml } from './rich/html.js';
 import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
 
 const NAV_KEY = 'collab.sidebar';
@@ -44,6 +49,16 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const pendingImport = useRef(null); // a file dropped on the sign-in page
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [guestDrafts, setGuestDrafts] = useState(readDrafts);
+  const [guestId, setGuestId] = useState(null);
+  const [guestUnsaved, setGuestUnsaved] = useState(() => new Set());
+  const guestDraftsRef = useRef(guestDrafts);
+  const [transferDraft, setTransferDraft] = useState(null);
+  const [copyingDraft, setCopyingDraft] = useState(false);
+  const copyingRef = useRef(false);
+  const guestDraft = guestDrafts.find((d) => d.id === guestId);
+
 
   const toast = useCallback((text, kind = 'info') => {
     const id = Math.random();
@@ -64,7 +79,7 @@ export default function App() {
 
   const logout = useCallback((msg) => {
     const finish = () => {
-      setToken(null); setTok(null); setActive(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
+      setToken(null); setTok(null); setActive(null); setLoginOpen(false); setTransferDraft(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
       if (typeof msg === 'string' && msg) toast(msg, 'warn');
     };
     // Session expiry (a message): unsent changes stay on this device and come back after signing in again.
@@ -102,21 +117,66 @@ const guard = useCallback((err) => {
   const loadFolders = useCallback(() => api.listFolders().then(setFolders).catch(guard), [guard]);
   const reload = useCallback(() => Promise.all([loadDocs(), loadTrash(), loadFolders()]), [loadDocs, loadTrash, loadFolders]);
 
-  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role }), []);
+  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role, initialPaperSize: d.initialPaperSize }), []);
 
-  // A text file dropped on the sign-in page becomes a new document (plain text only).
-  const importFile = useCallback(async (file) => {
+  const rememberGuest = (draft) => {
+    const saved = writeDraft(draft);
+    setGuestUnsaved(previous => {
+      const next = new Set(previous);
+      if (saved) next.delete(draft.id); else next.add(draft.id);
+      return next;
+    });
+    guestDraftsRef.current = [draft, ...guestDraftsRef.current.filter((entry) => entry.id !== draft.id)];
+    setGuestDrafts(guestDraftsRef.current);
+  };
+
+  const createGuestDraft = (title = 'Untitled document', html = '<p></p>') => {
+    const draft = { id: crypto.randomUUID(), title, html, size: 'a4', updatedAt: Date.now() };
+    rememberGuest(draft);
+    setGuestId(draft.id);
+  };
+
+  const importFile = useCallback(async (file, count = 1) => {
     try {
-      if (file.size > 900_000) throw new Error('That file is too large to import (about 900 KB at most).');
-      const text = (await file.text()).replace(/\r\n?/g, '\n'); // the text box always uses \n
-      if (text.includes('\u0000')) throw new Error('Only plain-text files can be imported.');
-      const title = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || 'Imported document';
-      const d = await api.createDoc(title, '', text, '');
+      if (count > 1) throw new Error('Import one file at a time.');
+      const imported = await readImportFile(file);
+      const html = importToHtml(imported);
+      if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
+      const title = draftTitle(imported.title);
+      const d = await api.createDoc(title, '', html, '');
       await loadDocs();
       toast(`Imported ${file.name}`, 'ok');
       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
     } catch (err) { guard(err); }
   }, [loadDocs, toast, guard, open]);
+
+  const importGuest = async (file, count) => {
+    try {
+      if (count > 1) throw new Error('Import one file at a time.');
+      const imported = await readImportFile(file);
+      const html = importToHtml(imported);
+      if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
+      createGuestDraft(draftTitle(imported.title), html);
+      toast(`Imported ${file.name}`, 'ok');
+    } catch (err) { toast(err.message || 'Could not import this file.', 'warn'); }
+  };
+
+  const continueToShare = async () => {
+    if (!transferDraft || !me || copyingRef.current) return;
+    copyingRef.current = true;
+    setCopyingDraft(true);
+    try {
+      if (transferDraft.html.length > DOCUMENT_LIMIT) throw new Error('This draft is too large to copy. Download it or shorten it first.');
+      const html = cleanHtml(transferDraft.html);
+      const d = await api.createDoc(draftTitle(transferDraft.title), '', html, '');
+      const cloud = { id: d.id, title: d.title ?? draftTitle(transferDraft.title), role: 'OWNER', initialPaperSize: transferDraft.size };
+      setTransferDraft(null);
+      open(cloud);
+      setShareDoc(cloud);
+      await loadDocs();
+    } catch (err) { guard(err); }
+    finally { copyingRef.current = false; setCopyingDraft(false); }
+  };
 
   useEffect(() => {
     if (!token) return;
@@ -278,14 +338,29 @@ const guard = useCallback((err) => {
   const declinedInvite = async () => {await api.declineInvite(invite);setPendingInvites(old=>old.filter(x=>x.token!==invite));closeInvite();};
   useEffect(()=>{const change=()=>{const v=new URLSearchParams(window.location.hash.slice(1)).get('invite');if(v)setInvite(v);};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
 
-  if (!token || verificationToken) {
+  if (verificationToken || (!token && (loginOpen || invite))) {
     return (
       <>
-        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); }} onLogin={(t, file) => { pendingImport.current = file || null; setToken(t); setTok(t); }} />
+        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); setLoginOpen(true); }} onLogin={(t, file) => { pendingImport.current = file || null; setLoginOpen(false); setToken(t); setTok(t); }} />
+        {!verificationToken && <button type="button" className="secondary-btn codocs-back-guest" onClick={() => { if (invite) closeInvite(); setLoginOpen(false); setTransferDraft(null); }}>Back to guest workspace</button>}
         <Toasts items={toasts} onDismiss={dismissToast} />
       </>
     );
   }
+
+  if (!token) return <>
+    <GuestWorkspace theme={theme} onTheme={toggleTheme} drafts={guestDrafts} draft={guestDraft}
+      status={guestUnsaved.has(guestId) ? 'unsaved' : 'saved'} hasUnsaved={guestUnsaved.size > 0}
+      onOpen={setGuestId} onCreate={() => createGuestDraft()} onClose={() => setGuestId(null)}
+      onEdit={fields => {
+        const current = guestDraftsRef.current.find(d => d.id === guestId);
+        if (current) rememberGuest({ ...current, ...fields, updatedAt: Date.now() });
+      }}
+      onSignIn={() => { setTransferDraft(null); setLoginOpen(true); }}
+      onShare={() => { setTransferDraft(guestDraft); setLoginOpen(true); }}
+      onImport={importGuest} />
+    <Toasts items={toasts} onDismiss={dismissToast} />
+  </>;
 
   const moveToFolder = async (id, folderId) => {
     try {
@@ -338,17 +413,24 @@ const guard = useCallback((err) => {
             key={active.id} doc={activeDoc} token={token} theme={theme} onTheme={toggleTheme}
             onExit={exit} onLogout={logout} toast={toast} onDelete={remove} onDetails={setDetails}
             onStar={star} onTitle={remoteTitle} onShare={setShareDoc} onDuplicate={duplicate} onShortcuts={() => setHelpOpen(true)}
+            fileImport={<FileImport onImport={importFile} />}
           />
         ) : (
           <>
             <header className="topbar">
               <div className="breadcrumbs"><span>Workspace</span><b>{topTitle === 'all' ? 'Home' : topTitle[0].toUpperCase() + topTitle.slice(1)}</b></div>
               <div className="topbar-actions">
+                <FileImport onImport={importFile} />
                 <button type="button" className="bare-icon theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
                   {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
                 </button>
               </div>
             </header>
+            {transferDraft && <section className="codocs-transfer" aria-label="Share a guest draft">
+              <span>Copy “{draftTitle(transferDraft.title)}” to {me?.email || me?.name || 'your account'} before sharing? The browser draft stays here.</span>
+              <button type="button" className="secondary-btn" disabled={!me || copyingDraft} onClick={continueToShare}>{copyingDraft ? 'Copying…' : 'Copy and open Share'}</button>
+              <button type="button" className="secondary-btn" disabled={copyingDraft} onClick={() => setTransferDraft(null)}>Not now</button>
+            </section>}
             {pendingInvites.length>0&&<section className="dashboard-invites"><h3>Pending invitations ({pendingInvites.length})</h3>{pendingInvites.map(i=><div className="dashboard-invite" key={i.token}><div><strong>{i.title}</strong><small>{i.ownerName} · {i.role.toLowerCase()}</small></div><button type="button" className="secondary-btn" onClick={()=>setInvite(i.token)}>Review</button></div>)}</section>}
             <Workspace view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
           </>

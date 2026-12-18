@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { DEFAULT_SETUP, STYLE_PRESETS, cleanSection, customStyleCss, normalizeStyles, sectionLabel, sectionsCss, splitSections, styleIdOf, cleanPageColor, normalizeSetup, pageDims, paperStyle, previewBand, printCss, splitBand } from './pageSetup.js';
+import { DEFAULT_SETUP, SIZES, STYLE_PRESETS, cleanSection, customStyleCss, normalizeStyles, sectionLabel, sectionsCss, splitSections, styleIdOf, cleanPageColor, normalizeSetup, pageDims, pageSizeLabel, paperStyle, previewBand, printCss, splitBand } from './pageSetup.js';
 
 // Normalising: junk in, valid setup out
 assert.deepEqual(normalizeSetup(undefined), DEFAULT_SETUP);
@@ -17,6 +17,15 @@ assert.deepEqual(pageDims(normalizeSetup({ size: 'letter' })), { w: 215.9, h: 27
 assert.deepEqual(pageDims(normalizeSetup({ size: 'a4', orientation: 'landscape' })), { w: 297, h: 210 });
 assert.equal(paperStyle({ size: 'a4', orientation: 'landscape' })['--paper-w'], '297mm');
 assert.equal(paperStyle({ columns: 2 })['--cols'], 2);
+assert.equal(normalizeSetup({ size: 'constructor' }).size, 'a4');
+assert.equal(pageSizeLabel(SIZES.a4), 'A4 (210 × 297 mm)');
+assert.equal(paperStyle({ size: 'a4' })['--paper-h'], '297mm');
+assert.equal(paperStyle({ size: 'a4', orientation: 'landscape' })['--paper-fit-h'], '70.707cqw');
+assert.equal(paperStyle({ size: 'a4' }, 150)['--paper-scaled-w'], '315mm');
+assert.equal(paperStyle({ size: 'a4' }, 150)['--paper-scaled-h'], '445.5mm');
+assert.equal(paperStyle({ size: 'a4' }, 150)['--m-left'], '37.5mm');
+assert.deepEqual(pageDims(normalizeSetup({ size: 'tabloid', orientation: 'landscape' })), { w: 431.8, h: 279.4 });
+
 
 // Header / footer parts
 assert.deepEqual(splitBand('Hello'), { left: '', center: 'Hello', right: '' });

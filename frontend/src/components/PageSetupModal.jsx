@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { STYLE_ALIGNS, STYLE_LIMIT, STYLE_SIZES, newStyleId, normalizeStyles } from '../rich/pageSetup.js';
-import { BODY_LINES, BODY_SIZES, PAGE_COLORS, SIZES, STYLE_PRESETS, normalizeSetup } from '../rich/pageSetup.js';
+import { BODY_LINES, BODY_SIZES, MARGIN_PRESETS, PAGE_COLORS, SIZES, STYLE_PRESETS, normalizeSetup, pageSizeLabel } from '../rich/pageSetup.js';
 import { FONTS } from '../editing/viewPrefs.js';
 import Modal from './Modal.jsx';
+import '../rich/paperSize.css';
 
 const MM = ['top', 'right', 'bottom', 'left'];
 
@@ -31,9 +32,9 @@ export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
       <form className="stack" onSubmit={(e) => { e.preventDefault(); onApply(normalizeSetup(s)); }}>
         <fieldset className="plain" {...fieldset}>
           <div className="ps-row">
-            <label>Paper
+            <label>Paper size
               <select className="tool-select" value={s.size} onChange={(e) => set({ size: e.target.value })}>
-                {Object.entries(SIZES).map(([id, z]) => <option key={id} value={id}>{z.label} ({z.w} × {z.h} mm)</option>)}
+                {Object.entries(SIZES).map(([id, z]) => <option key={id} value={id}>{pageSizeLabel(z)}</option>)}
               </select>
             </label>
             <label>Orientation
