@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { CLOSE, colorFor } from '../protocol.js';
+import { createLocalProvider } from '../rich/localProvider.js';
 import { YjsProvider, yjsUrl } from '../rich/yjsProvider.js';
 import { normRole } from '../rich/frames.js';
 import { openBackup } from '../rich/localBackup.js';
@@ -43,7 +44,10 @@ const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
 //   * my name and role, role changes and renames: INFO frames from the server,
 //   * the HTML copy used for search, versions and print: sent to the server with a COPY frame.
 // A document that existed before the Yjs move is seeded from its stored HTML, fetched over REST.
-export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts, fileImport }) {
+export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts, fileImport, localDraft, onLocalChange, localSaved, accountAction }) {
+  const local = !!localDraft;
+  const localRef = useRef({});
+  localRef.current = { draft: localDraft, change: onLocalChange };
   const [status, setStatus] = useState('connecting'); // connecting | online | offline
   const [synced, setSynced] = useState(false); // the stored page has arrived at least once
   const [role, setRole] = useState(() => normRole(doc.role));
@@ -65,9 +69,9 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [typingNames, setTypingNames] = useState([]);
   const [events, setEvents] = useState([]);
   const [panelOpen, setPanelOpen] = useState(false); // leave the full writing area open until the side panel is requested
-  const [tab, setTab] = useState('versions');
+  const [tab, setTab] = useState(local ? 'outline' : 'versions');
   const [profiles,setProfiles]=useState({});
-  useEffect(()=>{let active=true;const refresh=()=>api.profiles(doc.id).then(rows=>{if(active)setProfiles(Object.fromEntries(rows.map(p=>[p.id,p])));}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{active=false;clearInterval(timer);};},[doc.id]);
+  useEffect(()=>{if(local)return undefined;let active=true;const refresh=()=>api.profiles(doc.id).then(rows=>{if(active)setProfiles(Object.fromEntries(rows.map(p=>[p.id,p])));}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{active=false;clearInterval(timer);};},[doc.id,local]);
   const [menuOpen, setMenuOpen] = useState(false); // the "more" menu next to the title
   const [view, setView] = useState(loadView); // font, size, zoom, spacing, alignment: only for this browser
   const [printPreview, setPrintPreview] = useState(null); // { html }
@@ -122,10 +126,11 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const [pageSetup, updatePageSetup] = usePageSetup(yjs);
   const seededPaperSize = useRef(false);
   useEffect(() => {
-    if (!doc.initialPaperSize || !yjs || readOnly || seededPaperSize.current) return;
+    const initialSetup = doc.initialPageSetup || (doc.initialPaperSize ? { size: doc.initialPaperSize } : null);
+    if (!initialSetup || !yjs || readOnly || seededPaperSize.current) return;
     const map = yjs.doc.getMap('pageSetup');
-    if (map.has('v') || updatePageSetup({ size: doc.initialPaperSize })) seededPaperSize.current = true;
-  }, [doc.initialPaperSize, yjs, readOnly, updatePageSetup, status]);
+    if (map.has('v') || updatePageSetup(initialSetup)) seededPaperSize.current = true;
+  }, [doc.initialPaperSize, doc.initialPageSetup, yjs, readOnly, updatePageSetup, status]);
   const [layoutDialog, setLayoutDialog] = useState(null); // 'pageSetup' | 'footnote' | 'citation'
   const insertSpecial = (kind) => {
     if (kind === 'section') {
@@ -148,7 +153,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
 
   // ---- The socket ----
   useEffect(() => {
-    const p = new YjsProvider({
+    const p = local ? createLocalProvider(localRef.current.draft) : new YjsProvider({
       url: () => yjsUrl(doc.id, tokenRef.current),
       canEdit: false,
       backup: openBackup(doc.id), // null when this browser has no IndexedDB
@@ -158,9 +163,17 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
     setYjs(p);
     const typing = typingRef.current;
     return () => { typing.reset(); setYjs(null); p.destroy(); };
-  }, [doc.id]);
+  }, [doc.id, local]);
 
   useEffect(() => { if (yjs) yjs.setCanEdit(!readOnly); }, [yjs, readOnly]);
+
+  useEffect(() => {
+    if (!local || !yjs) return undefined;
+    const map = yjs.doc.getMap('pageSetup');
+    const saveSetup = () => localRef.current.change({ setup: map.get('v'), size: map.get('v').size });
+    map.observe(saveSetup);
+    return () => map.unobserve(saveSetup);
+  }, [local, yjs]);
 
   const applyRole = useCallback((next, announce) => {
     if (!next) return;
@@ -260,6 +273,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const seedTries = useRef(0);
   const [seedNonce, setSeedNonce] = useState(0); // bump to try again
   useEffect(() => {
+    if (local) { setSeed({ state: 'ready', html: localRef.current.draft.html }); return undefined; }
     let off = false;
     let retry = null;
     setSeed((s) => (s.state === 'ready' ? s : { state: 'loading', html: null }));
@@ -276,7 +290,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
       },
     );
     return () => { off = true; clearTimeout(retry); };
-  }, [doc.id, seedNonce]);
+  }, [doc.id, seedNonce, local]);
   const retrySeed = () => { seedTries.current = 0; setSeed({ state: 'loading', html: null }); setSeedNonce((n) => n + 1); };
 
   useEffect(() => {
@@ -299,6 +313,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   // Unconfirmed changes are written to this device (localBackup.js) when the tab is hidden or closed.
   // Only when that is not possible (no IndexedDB, storage refused) does closing the tab lose them: ask first.
   useEffect(() => {
+    if (local) return undefined; // local drafts save each edit and have their own unload warning
     const save = () => yjsRef.current?.backupNow();
     const onHide = () => { if (document.visibilityState === 'hidden') save(); };
     const onUnload = (e) => {
@@ -314,7 +329,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
       window.removeEventListener('pagehide', save);
       window.removeEventListener('beforeunload', onUnload);
     };
-  }, []);
+  }, [local]);
 
   // Escape closes the right panel when it floats over the page.
   useEffect(() => {
@@ -440,8 +455,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   const shown = users.slice(0, 5);
   const more = users.length - shown.length;
   const others = users.filter((u) => u.id !== meId);
-  const saveOk = status === 'online' && !busy;
-  const saveText = status === 'online'
+  const saveOk = local ? localSaved : status === 'online' && !busy;
+  const saveText = local ? (localSaved ? 'Saved in this browser' : 'Not saved · download a copy') : status === 'online'
     ? (busy ? 'Saving…' : 'All changes saved')
     : status === 'connecting' ? 'Connecting…' : (busy ? `Offline · ${kept ? 'kept on this device, syncs' : 'changes sync'} when you reconnect` : 'Offline');
   const peopleText = status !== 'online'
@@ -458,6 +473,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
         </div>
         <div className="topbar-actions">
           {fileImport}
+          {accountAction}
           <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
             {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
           </div>
@@ -492,6 +508,14 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
               {menuOpen && (
                 <div className="doc-popover" role="menu" onClick={(e) => e.stopPropagation()}>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); copy(); }}><Copy size={14} /> Copy all text</button>
+                  {local && <button type="button" role="menuitem" onClick={() => {
+                    setMenuOpen(false);
+                    const link = document.createElement('a');
+                    link.href = URL.createObjectURL(new Blob([buildPrintHtml()], { type: 'text/html' }));
+                    link.download = `${doc.title || 'document'}.html`;
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+                  }}><Download size={14} /> Download formatted copy</button>}
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); download(); }}><Download size={14} /> Download as .txt</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openPrintPreview(); }}><Printer size={14} /> Print preview</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); printDocument(); }}><Printer size={14} /> Print</button>
@@ -516,9 +540,9 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
               {roleKnown && <span className="rolepill">{RoleIcon && <RoleIcon width={13} height={13} />}{cap(role)}</span>}
               {roleKnown && !canEdit && <span className="chip warn"><Eye size={13} /> {role==='COMMENTER'?'Comment only':'View only'}</span>}
               <button type="button" className="bare-icon" title="Find (Ctrl+F)" aria-label="Find in document" onClick={() => openFind(false)}><Search size={15} /></button>
-              <button type="button" className="bare-icon" title="Team chat and voice" aria-label="Team chat and voice" onClick={()=>openPanel('chat')}><ChatIcon size={16}/></button>
+              {!local && <button type="button" className="bare-icon" title="Team chat and voice" aria-label="Team chat and voice" onClick={()=>openPanel('chat')}><ChatIcon size={16}/></button>}
               <button type="button" className="bare-icon" title="Outline" aria-label="Document outline" onClick={() => openPanel('outline')}><ListFilter size={15} /></button>
-              <button type="button" className="bare-icon" title="Version history" aria-label="Version history" onClick={() => openPanel('versions')}><History size={15} /></button>
+              {!local && <button type="button" className="bare-icon" title="Version history" aria-label="Version history" onClick={() => openPanel('versions')}><History size={15} /></button>}
               <span className="control-separator" />
               <button type="button" className="bare-icon" title="Zoom out" aria-label="Zoom out" onClick={() => stepZoom(-1)} disabled={view.zoom <= ZOOMS[0]}><ZoomOut size={14} /></button>
               <button type="button" className="zoom-label" title="Reset zoom to 100%" aria-live="polite" onClick={() => changeView({ zoom: 100 })}>{view.zoom}%</button>
@@ -563,7 +587,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                     seedHtml={seed.html}
                     ready={ready}
                     readOnly={readOnly}
-                    onHtml={(html) => yjs.sendCopy(html)}
+                    onHtml={local ? () => true : (html) => yjs.sendCopy(html)}
+                    onLocalHtml={local ? html => localRef.current.change({ html }) : undefined}
                     onPage={setPageHtml}
                     onLocalEdit={() => typingRef.current.touch()}
                     onEditor={setRichEditor}
@@ -597,12 +622,12 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
               <span>{stats.paragraphs.toLocaleString()} {stats.paragraphs === 1 ? 'paragraph' : 'paragraphs'}</span><span className="meta-dot" />
               <span>{stats.minutes > 0 ? `${stats.minutes} min read` : 'No reading time'}</span><span className="meta-dot" />
               <span className={`sync ${busy || status !== 'online' ? 'saving' : ''}`}>
-                <Cloud size={12} /> {status !== 'online' ? (busy ? `Not connected · ${kept ? 'kept on this device, syncs' : 'syncs'} when you reconnect` : 'Not connected') : busy ? 'Saving…' : 'All changes synced'}
+                <Cloud size={12} /> {local ? saveText : status !== 'online' ? (busy ? `Not connected · ${kept ? 'kept on this device, syncs' : 'syncs'} when you reconnect` : 'Not connected') : busy ? 'Saving…' : 'All changes synced'}
               </span>
               {savedAt && <><span className="meta-dot" /><span>Last saved {fmtWhen(savedAt.toISOString())}</span></>}
             </div>
             <div>
-              <span className={`connection-state ${status}`}>{status === 'online' ? <Wifi size={12} /> : <WifiOff size={12} />} {status === 'online' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Offline'}</span>
+              <span className={`connection-state ${status}`}>{local ? 'Local draft' : <>{status === 'online' ? <Wifi size={12} /> : <WifiOff size={12} />} {status === 'online' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Offline'}</>}</span>
               <span className="meta-dot" />
               <button type="button" onClick={onShortcuts}>Keyboard shortcuts</button>
             </div>
@@ -611,7 +636,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
 
         {panelOpen && (
           <SidePanel
-            tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} profiles={profiles}
+            local={local} tab={tab} setTab={setTab} docId={doc.id} users={users} meId={meId} events={events} profiles={profiles}
             headings={headings} onJump={jumpTo} canEdit={canEdit} toast={toast} currentText={pageHtml}
             onClose={() => setPanelOpen(false)} isOwner={role === 'OWNER'} onShare={() => onShare(doc)}
             onRestored={(html) => richRef.current?.restoreHtml(html)}

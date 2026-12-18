@@ -32,11 +32,11 @@ const colorOf = (id) => {
 
 // The folder you are in is kept for the browser tab, so closing a document returns you to it.
 const FOLDER_KEY = 'collab.folder';
-const readFolder = () => {
-  try { return sessionStorage.getItem(FOLDER_KEY) || null; } catch { return null; }
+const readFolder = (key) => {
+  try { return sessionStorage.getItem(key) || null; } catch { return null; }
 };
-const writeFolder = (id) => {
-  try { id ? sessionStorage.setItem(FOLDER_KEY, id) : sessionStorage.removeItem(FOLDER_KEY); } catch { /* ignore */ }
+const writeFolder = (key, id) => {
+  try { id ? sessionStorage.setItem(key, id) : sessionStorage.removeItem(key); } catch { /* ignore */ }
 };
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -97,15 +97,15 @@ function FolderCard({ folder, layout, docCount, subCount, path, onOpen, menuOpen
         <div className="doc-popover move-menu" role="menu" onClick={(e) => e.stopPropagation()}>
           <div className="menu-title">Move to…</div>
           {folder.parentId && (
-            <button type="button" role="menuitem" onClick={() => { runMove(null); }}><Home size={13} /> Home (no folder)</button>
+            <button type="button" role="menuitem" onClick={runMove(null)}><Home size={13} /> Home (no folder)</button>
           )}
           {actions.folderOptions
-            .filter((f) => f.id !== folder.id && !actions.descendantIds(folders, folder.id).includes(f.id))
+            .filter((f) => f.id !== folder.id && !actions.descendantIds(actions.folders, folder.id).includes(f.id))
             .map((f) => (
-              <button key={f.id} type="button" role="menuitem" onClick={() => { runMove(f.id); }}><Folder size={13} /> {f.label}</button>
+              <button key={f.id} type="button" role="menuitem" onClick={runMove(f.id)}><Folder size={13} /> {f.label}</button>
             ))}
           {actions.folderOptions
-            .filter((f) => f.id !== folder.id && !actions.descendantIds(folders, folder.id).includes(f.id))
+            .filter((f) => f.id !== folder.id && !actions.descendantIds(actions.folders, folder.id).includes(f.id))
             .length === 0 && !folder.parentId && <div className="menu-empty">No folders yet. Use “New folder” on the Home page first.</div>}
         </div>
       )}
@@ -193,7 +193,8 @@ function DocumentCard({ doc, layout, inTrash, menuOpen, setMenu, a, selected, on
 
 // The "documents" page: search, sort, type filter, folders, grid / list, and a card per document.
 // `docs` is null while loading. `actions` = {open, star, share, duplicate, details, trash, restore, purge, moveToFolder}.
-export default function Workspace({ view, docs, trash, folders, foldersLoaded, onNew, actions }) {
+export default function Workspace({ view, docs, trash, folders, foldersLoaded, onNew, actions, local = false, me }) {
+  const folderKey = local ? `${FOLDER_KEY}.guest` : FOLDER_KEY;
   const inTrash = view === 'trash';
   const inHome = !inTrash && view === 'all';
   const source = inTrash ? trash : docs;
@@ -206,7 +207,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
   const [menu, setMenu] = useState(null);
   const [moveMenu, setMoveMenu] = useState(null); // doc id whose "move to folder" list is open, or 'bulk'
   const [selected, setSelected] = useState(() => new Set());
-  const [currentId, setCurrentId] = useState(readFolder);
+  const [currentId, setCurrentId] = useState(() => readFolder(folderKey));
   const [found, setFound] = useState({ q: '', ids: null }); // ids the server found for `q` (content search)
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
@@ -216,7 +217,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
   const q = query.trim();
   const searching = q.length > 0;
 
-  const setCurrent = (id) => { setCurrentId(id); writeFolder(id); };
+  const setCurrent = (id) => { setCurrentId(id); writeFolder(folderKey, id); };
 
   // A remembered folder that no longer exists sends you back to Home.
   useEffect(() => {
@@ -228,7 +229,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
   // Full-text search runs on the server (title, description and the text of the page). Titles and
   // descriptions also match instantly in the browser, so a slow or failed request never empties the list.
   useEffect(() => {
-    if (!q || inTrash) return undefined;
+    if (!q || inTrash || local) return undefined;
     let cancelled = false;
     const t = setTimeout(() => {
       api.searchDocs(q)
@@ -236,9 +237,9 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
         .catch(() => { if (!cancelled) setFound({ q, ids: null }); });
     }, 250);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [q, inTrash]);
+  }, [q, inTrash, local]);
   const matchIds = found.q === q ? found.ids : null;
-  const searchPending = searching && !inTrash && found.q !== q;
+  const searchPending = !local && searching && !inTrash && found.q !== q;
 
   // Close the card menu on any outside click or Escape.
   useEffect(() => {
@@ -275,10 +276,10 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
     // Searching in "Recent" looks through all documents, not just the ten shown there.
     const listView = inTrash ? 'all' : searching && view === 'recent' ? 'all' : view;
     let items = visibleDocs(source, { view: listView, query: '', sort: view === 'recent' ? 'modified' : sort });
-    if (searching) items = items.filter((d) => docMatches(d, q) || (matchIds && matchIds.has(d.id)));
+    if (searching) items = items.filter((d) => docMatches(d, q) || (local && d.localText?.toLowerCase().includes(q.toLowerCase())) || (matchIds && matchIds.has(d.id)));
     else if (inHome) items = items.filter((d) => (d.folderId || null) === currentId);
     return items;
-  }, [source, inTrash, inHome, view, sort, searching, q, matchIds, currentId, typeFilter]);
+  }, [source, inTrash, inHome, view, sort, searching, q, matchIds, currentId, typeFilter, local]);
 
   const foldersShown = useMemo(() => {
     if (!inHome || typeFilter === 'docs') return [];
@@ -309,8 +310,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
     setBusy(true);
     setFolderError('');
     try {
-      const f = await api.createFolder(name, currentId);
-      setFolders((fs) => [f, ...fs]);
+      await actions.createFolder(name, currentId);
       setNewName('');
       setCreating(false);
     } catch (err) {
@@ -474,7 +474,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
               setMenu={setMenu}
               moveMenuOpen={moveMenu === f.id}
               setMoveMenu={setMoveMenu}
-              actions={{ ...actions, userId: me?.id, folders, descendantIds }}
+              actions={{ ...actions, userId: me?.id, folders, folderOptions, descendantIds }}
             />
           ))}
           {docsShown.map((d) => (
@@ -503,10 +503,10 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
       )}
 
       <div className="workspace-footer">
-        <span><ShieldCheck size={14} /> Changes are saved to your account as you type</span>
+        <span><ShieldCheck size={14} /> {local ? 'Drafts stay in this browser. Sign in to share.' : 'Changes are saved to your account as you type'}</span>
         <span>{source ? `${source.length} in ${inTrash ? 'trash' : 'your library'}` : ''}</span>
       </div>
-      
+
     </div>
   );
 }

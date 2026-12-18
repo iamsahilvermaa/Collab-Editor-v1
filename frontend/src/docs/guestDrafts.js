@@ -25,3 +25,28 @@ export function writeDraft(draft, storage) {
 }
 
 export const draftTitle = (value) => String(value ?? '').trim().slice(0, 200) || 'Untitled document';
+
+export function removeDraft(id, storage) {
+  try {
+    (storage ?? window.localStorage).removeItem(PREFIX + id);
+    return true;
+  } catch { return false; }
+}
+
+const FOLDERS_KEY = 'codocs.guest.folders.v1';
+export function readGuestFolders() {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(FOLDERS_KEY));
+    return Array.isArray(stored) ? stored.filter(f => f && typeof f.id === 'string' && typeof f.name === 'string') : [];
+  } catch { return []; }
+}
+
+export function writeGuestFolders(folders) {
+  window.localStorage.setItem(FOLDERS_KEY, JSON.stringify(folders));
+}
+
+export const guestTemplate = (id, today = new Date().toLocaleDateString()) => ({
+  'meeting-notes': `# Meeting Notes\n\n**Date:** ${today}\n\n## Attendees\n\n## Agenda\n\n## Notes\n\n## Action Items`,
+  'project-plan': '# Project Plan\n\n## Overview\n\n## Goals\n\n## Timeline\n\n## Resources\n\n## Risks',
+  'journal-entry': `# Journal Entry - ${today}\n\n## Mood\n\n## What happened\n\n## Gratitude\n\n## Tomorrow`,
+})[id] || '<p></p>';

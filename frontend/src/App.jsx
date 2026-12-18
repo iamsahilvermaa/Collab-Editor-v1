@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Moon, Sun } from 'lucide-react';
 import { api, getToken, setToken } from './api.js';
 import { getTheme, setTheme } from './theme.js';
 import Login from './components/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Workspace from './components/Workspace.jsx';
+import WorkspaceTopbar from './components/WorkspaceTopbar.jsx';
 import Editor from './components/Editor.jsx';
 import NewDocModal from './components/NewDocModal.jsx';
 import DocDetailsModal from './components/DocDetailsModal.jsx';
@@ -16,7 +16,7 @@ import Toasts from './components/Toasts.jsx';
 import GuestWorkspace from './components/GuestWorkspace.jsx';
 import FileImport from './components/FileImport.jsx';
 import { importToHtml, readImportFile } from './docs/importFile.js';
-import { DOCUMENT_LIMIT, draftTitle, readDrafts, writeDraft } from './docs/guestDrafts.js';
+import { DOCUMENT_LIMIT, draftTitle, readDrafts, removeDraft, writeDraft } from './docs/guestDrafts.js';
 import { clearLegacyDrafts } from './editing/legacyDrafts.js';
 import { cleanHtml } from './rich/html.js';
 import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
@@ -117,7 +117,7 @@ const guard = useCallback((err) => {
   const loadFolders = useCallback(() => api.listFolders().then(setFolders).catch(guard), [guard]);
   const reload = useCallback(() => Promise.all([loadDocs(), loadTrash(), loadFolders()]), [loadDocs, loadTrash, loadFolders]);
 
-  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role, initialPaperSize: d.initialPaperSize }), []);
+  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role, initialPaperSize: d.initialPaperSize, initialPageSetup: d.initialPageSetup }), []);
 
   const rememberGuest = (draft) => {
     const saved = writeDraft(draft);
@@ -130,8 +130,9 @@ const guard = useCallback((err) => {
     setGuestDrafts(guestDraftsRef.current);
   };
 
-  const createGuestDraft = (title = 'Untitled document', html = '<p></p>') => {
-    const draft = { id: crypto.randomUUID(), title, html, size: 'a4', updatedAt: Date.now() };
+  const createGuestDraft = (title = 'Untitled document', html = '<p></p>', fields = {}) => {
+    const now = Date.now();
+    const draft = { size: 'a4', ...fields, id: crypto.randomUUID(), title, html, createdAt: now, updatedAt: now };
     rememberGuest(draft);
     setGuestId(draft.id);
   };
@@ -168,8 +169,8 @@ const guard = useCallback((err) => {
     try {
       if (transferDraft.html.length > DOCUMENT_LIMIT) throw new Error('This draft is too large to copy. Download it or shorten it first.');
       const html = cleanHtml(transferDraft.html);
-      const d = await api.createDoc(draftTitle(transferDraft.title), '', html, '');
-      const cloud = { id: d.id, title: d.title ?? draftTitle(transferDraft.title), role: 'OWNER', initialPaperSize: transferDraft.size };
+      const d = await api.createDoc(draftTitle(transferDraft.title), transferDraft.description || '', html, '');
+      const cloud = { id: d.id, title: d.title ?? draftTitle(transferDraft.title), role: 'OWNER', initialPaperSize: transferDraft.size, initialPageSetup: transferDraft.setup };
       setTransferDraft(null);
       open(cloud);
       setShareDoc(cloud);
@@ -351,13 +352,26 @@ const guard = useCallback((err) => {
   if (!token) return <>
     <GuestWorkspace theme={theme} onTheme={toggleTheme} drafts={guestDrafts} draft={guestDraft}
       status={guestUnsaved.has(guestId) ? 'unsaved' : 'saved'} hasUnsaved={guestUnsaved.size > 0}
-      onOpen={setGuestId} onCreate={() => createGuestDraft()} onClose={() => setGuestId(null)}
-      onEdit={fields => {
-        const current = guestDraftsRef.current.find(d => d.id === guestId);
-        if (current) rememberGuest({ ...current, ...fields, updatedAt: Date.now() });
+      collapsed={collapsed} onToggle={toggleNav} toast={toast}
+      onOpen={setGuestId} onCreate={createGuestDraft}
+      onEdit={(id, fields) => {
+        const current = guestDraftsRef.current.find(d => d.id === id);
+        if (current && Object.entries(fields).some(([key, value]) => current[key] !== value)) {
+          rememberGuest({ ...current, createdAt: current.createdAt ?? current.updatedAt, ...fields, updatedAt: Date.now() });
+        }
+      }}
+      onPurge={id => {
+        if (!removeDraft(id)) { toast('Could not remove this draft from browser storage.', 'warn'); return; }
+        const remaining = guestDraftsRef.current.filter(d => d.id !== id);
+        guestDraftsRef.current = remaining;
+        setGuestDrafts(remaining);
+        setGuestUnsaved(previous => { const next = new Set(previous); next.delete(id); return next; });
       }}
       onSignIn={() => { setTransferDraft(null); setLoginOpen(true); }}
-      onShare={() => { setTransferDraft(guestDraft); setLoginOpen(true); }}
+      onShare={id => {
+        const selected = guestDraftsRef.current.find(d => d.id === id);
+        if (selected) { setTransferDraft(selected); setLoginOpen(true); }
+      }}
       onImport={importGuest} />
     <Toasts items={toasts} onDismiss={dismissToast} />
   </>;
@@ -382,16 +396,23 @@ const guard = useCallback((err) => {
     trash: remove,
     moveToFolder,
     // Folder methods
-    renameFolder: async (folderId, name) => {
-      await api.renameFolder(folderId, name);
+    createFolder: async (name, parentId) => {
+      const folder = await api.createFolder(name, parentId);
+      setFolders(current => [folder, ...current]);
+    },
+    renameFolder: async (folder) => {
+      const name = window.prompt('Folder name', folder.name)?.trim().slice(0, 200);
+      if (!name) return;
+      await api.renameFolder(folder.id, name);
       await reload();
     },
     moveFolder: async (folderId, parentId) => {
       await api.moveFolder(folderId, parentId);
       await reload();
     },
-    deleteFolder: async (folderId) => {
-      await api.deleteFolder(folderId);
+    deleteFolder: async (folder) => {
+      if (!window.confirm(`Delete “${folder.name}”?`)) return;
+      await api.deleteFolder(folder.id);
       await reload();
     },
     bulkTrash,
@@ -399,7 +420,6 @@ const guard = useCallback((err) => {
     bulkDeletePermanently,
     bulkMoveToFolder,
   };
-  const [topTitle] = [view];
 
   return (
     <div className={`app ${theme}`}>
@@ -417,22 +437,14 @@ const guard = useCallback((err) => {
           />
         ) : (
           <>
-            <header className="topbar">
-              <div className="breadcrumbs"><span>Workspace</span><b>{topTitle === 'all' ? 'Home' : topTitle[0].toUpperCase() + topTitle.slice(1)}</b></div>
-              <div className="topbar-actions">
-                <FileImport onImport={importFile} />
-                <button type="button" className="bare-icon theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
-                  {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-                </button>
-              </div>
-            </header>
+            <WorkspaceTopbar view={view} theme={theme} onTheme={toggleTheme} onImport={importFile} />
             {transferDraft && <section className="codocs-transfer" aria-label="Share a guest draft">
               <span>Copy “{draftTitle(transferDraft.title)}” to {me?.email || me?.name || 'your account'} before sharing? The browser draft stays here.</span>
               <button type="button" className="secondary-btn" disabled={!me || copyingDraft} onClick={continueToShare}>{copyingDraft ? 'Copying…' : 'Copy and open Share'}</button>
               <button type="button" className="secondary-btn" disabled={copyingDraft} onClick={() => setTransferDraft(null)}>Not now</button>
             </section>}
             {pendingInvites.length>0&&<section className="dashboard-invites"><h3>Pending invitations ({pendingInvites.length})</h3>{pendingInvites.map(i=><div className="dashboard-invite" key={i.token}><div><strong>{i.title}</strong><small>{i.ownerName} · {i.role.toLowerCase()}</small></div><button type="button" className="secondary-btn" onClick={()=>setInvite(i.token)}>Review</button></div>)}</section>}
-            <Workspace view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
+            <Workspace me={me} view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
           </>
         )}
       </main>

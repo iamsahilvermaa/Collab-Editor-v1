@@ -33,14 +33,14 @@ const COPY_MAX_MS = 10000; // keep typing for minutes and the copy is still writ
 const PAGE_DELAY_MS = 400;
 const BACKUP_COPY_MS = 30000; // how often an editor that is not the leader still writes the copy
 
-const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, ready = false, readOnly, onHtml, onPage, onLocalEdit, onEditor, onLink, onFind }, ref) {
+const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, ready = false, readOnly, onHtml, onPage, onLocalEdit, onLocalHtml, onEditor, onLink, onFind }, ref) {
   const seedRef = useRef(seedHtml);
   seedRef.current = seedHtml;
   const live = useRef({});
   live.current = { provider: collab.provider, ready }; // the editor callbacks below are created once, so they read the latest through this
   const [synced, setSynced] = useState(!!collab.provider.synced);
   const cb = useRef({});
-  cb.current = { onHtml, onPage, onLocalEdit, onLink, onFind };
+  cb.current = { onHtml, onPage, onLocalEdit, onLocalHtml, onLink, onFind };
   const editorRef = useRef(null);
   const alive = useRef(true);
   const dirty = useRef(false); // the page changed since the last copy went out
@@ -109,7 +109,8 @@ const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, rea
         return false;
       },
     },
-    onUpdate: ({ transaction }) => {
+    onUpdate: ({ transaction, editor: current }) => {
+      cb.current.onLocalHtml?.(current.getHTML());
       // Any change, mine or someone else's, makes the HTML copy stale. Only the leader writes it.
       dirty.current = true;
       const now = Date.now();

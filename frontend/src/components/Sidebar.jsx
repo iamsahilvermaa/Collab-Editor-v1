@@ -29,12 +29,14 @@ const useNarrow = () => {
   return narrow;
 };
 
-export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onLogout, onProfile, collapsed: wantCollapsed, onToggle }) {
+export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onLogout, onProfile, collapsed: wantCollapsed, onToggle, guest = false }) {
   // On narrow screens always use the icon strip, because it also carries Trash, Help, Profile and
   // Sign out (the full layout hides those there).
   const narrow = useNarrow();
   const collapsed = wantCollapsed || narrow;
   const myName = me ? me.displayName || me.name || me.email || 'You' : 'You';
+  const accountLabel = guest ? 'Sign in / Sign up' : 'Sign out';
+  const accountAction = guest ? onProfile : onLogout;
   const pick = (v) => onView(v);
   const isActive = (v) => !inEditor && view === v;
   return (
@@ -61,11 +63,11 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
           <div className="sidebar-bottom">
             <Item icon={Trash2} label="Trash" active={isActive('trash')} onClick={() => pick('trash')} />
             <Item icon={CircleHelp} label="Help & shortcuts" onClick={onHelp} />
-            <Item icon={Logout} label="Sign out" onClick={() => onLogout()} />
-            <button type="button" className="profile-row" onClick={onProfile} title="Profile and security" aria-label="Open profile and security">
+            <Item icon={Logout} label={accountLabel} onClick={() => accountAction()} />
+            {!guest && <button type="button" className="profile-row" onClick={onProfile} title="Profile and security" aria-label="Open profile and security">
               <Avatar id={me?.id ?? myName} name={myName} image={me?.avatar} size={25} />
               <span><b>{myName}</b><small>{me?.email || 'Your account'}</small></span>
-            </button>
+            </button>}
           </div>
         </>
       )}
@@ -81,8 +83,8 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
               <Icon size={18} />
             </button>
           ))}
-          <button type="button" title="Profile and security" aria-label="Profile and security" onClick={onProfile}><Avatar id={me?.id ?? myName} name={myName} image={me?.avatar} size={24} /></button>
-          <button type="button" title="Sign out" aria-label="Sign out" onClick={() => onLogout()}><Logout size={18} /></button>
+          {!guest && <button type="button" title="Profile and security" aria-label="Profile and security" onClick={onProfile}><Avatar id={me?.id ?? myName} name={myName} image={me?.avatar} size={24} /></button>}
+          <button type="button" title={accountLabel} aria-label={accountLabel} onClick={() => accountAction()}><Logout size={18} /></button>
         </div>
       )}
     </aside>

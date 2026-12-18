@@ -1,11 +1,5 @@
-.codocs-guest .main-area { min-width: 0; width: 100%; }
-.codocs-guest .topbar { flex-wrap: wrap; height: auto; min-height: 56px; padding-block: 8px; gap: 8px; }
-.codocs-guest-actions, .codocs-guest-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.codocs-guest-toolbar { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--text2); font-size: 13px; }
-.codocs-guest-toolbar input { flex: 1 1 150px; min-width: 0; max-width: 320px; }
-.codocs-guest-toolbar select, .codocs-paper-size { color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 5px; }
+.codocs-paper-size { color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 5px; }
 .codocs-import { display: inline-flex; align-items: center; gap: 6px; }
-.codocs-draft-card { min-height: 72px; padding: 12px; overflow-wrap: anywhere; }
 .codocs-drop-overlay { position: fixed; inset: 10px; z-index: 120; display: grid; place-items: center; pointer-events: none; border: 2px dashed var(--accent); border-radius: 14px; background: rgba(25, 22, 53, .55); }
 .codocs-drop-overlay div { max-width: 90%; border-radius: 12px; background: #1f1b30; color: #fff; padding: 16px; }
 .codocs-transfer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 20px; color: var(--text); background: var(--panel); }
@@ -15,5 +9,4 @@
   .codocs-import { font-size: 10px; white-space: nowrap; padding-inline: 6px; }
   .codocs-back-guest { position: absolute; top: 8px; right: 8px; font-size: 10px; }
 }
-.codocs-guest-format { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; color: #333; }
-.codocs-guest-format button, .codocs-guest-format select { color: #222; background: #f5f5fc; border: 1px solid #c6c6d8; border-radius: 6px; padding: 5px; }
+.codocs-sign-in { white-space: nowrap; }
