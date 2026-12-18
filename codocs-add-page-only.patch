@@ -1,0 +1,383 @@
+diff --git a/frontend/package.json b/frontend/package.json
+index 02b17b7..70e2402 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -7,7 +7,7 @@
+     "dev": "vite",
+     "build": "vite build",
+     "preview": "vite preview",
+-    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/docs/importFile.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
++    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/docs/importFile.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/manualPages.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
+   },
+   "dependencies": {
+     "@tiptap/core": "^2.11.5",
+diff --git a/frontend/src/components/Editor.jsx b/frontend/src/components/Editor.jsx
+index e73f8de..057b8f7 100644
+--- a/frontend/src/components/Editor.jsx
++++ b/frontend/src/components/Editor.jsx
+@@ -13,6 +13,7 @@ import PromptModal from './PromptModal.jsx';
+ import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
+ import PointerLayer from '../rich/PointerLayer.jsx';
+ import { collectNotes, collectEndnotes, collectBookmarks, insertOrUpdateBibliography, notesHtml, endnotesHtml } from '../rich/notes.js';
++import { addDocumentPage } from '../rich/useManualPages.js';
+ import { customStyleCss, pageSizeLabel, paperStyle, SIZES } from '../rich/pageSetup.js';
+ import SectionModal from './SectionModal.jsx';
+ import { usePageSetup } from '../rich/usePageSetup.js';
+@@ -473,6 +474,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
+       <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
+         <section className="editor-main">
+           <div className="doc-topline compact">
++            {!readOnly && <button type="button" className="secondary-btn codocs-add-page" disabled={!richEditor}
++              onMouseDown={event => event.preventDefault()} onClick={() => addDocumentPage(richEditor)}>+ Add Page</button>}
+             <select className="codocs-paper-size" aria-label="Paper size" title="Paper size" value={pageSetup.size} disabled={readOnly}
+               onChange={event => updatePageSetup({ size: event.target.value })}>
+               {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{pageSizeLabel(size)}</option>)}
+diff --git a/frontend/src/components/GuestWorkspace.jsx b/frontend/src/components/GuestWorkspace.jsx
+index 01426f9..f166f67 100644
+--- a/frontend/src/components/GuestWorkspace.jsx
++++ b/frontend/src/components/GuestWorkspace.jsx
+@@ -5,10 +5,11 @@ import { buildExtensions } from '../rich/extensions.js';
+ import { cleanHtml } from '../rich/html.js';
+ import { DEFAULT_SETUP, paperStyle, SIZES } from '../rich/pageSetup.js';
+ import FileImport from './FileImport.jsx';
++import { addDocumentPage, useManualPages } from '../rich/useManualPages.js';
+ import '../rich/rich.css';
+ import './guestWorkspace.css';
+ 
+-function GuestEditor({ draft, onUpdate }) {
++function GuestEditor({ draft, onUpdate, onEditor }) {
+   const extensions = useMemo(() => buildExtensions(), []);
+   const [initialHtml] = useState(() => cleanHtml(draft.html));
+   const editor = useEditor({
+@@ -17,6 +18,11 @@ function GuestEditor({ draft, onUpdate }) {
+     editorProps: { attributes: { class: 'rich-content', 'aria-label': 'Document text' } },
+     onUpdate: ({ editor: current }) => onUpdate({ html: current.getHTML() }),
+   });
++  useManualPages(editor);
++  useEffect(() => {
++    onEditor(editor);
++    return () => onEditor(null);
++  }, [editor, onEditor]);
+   const last = (event) => event.preventDefault();
+   return <>
+     {editor && <div className="codocs-guest-format" aria-label="Formatting">
+@@ -35,6 +41,7 @@ function GuestEditor({ draft, onUpdate }) {
+ }
+ 
+ export default function GuestWorkspace({ theme, onTheme, drafts, draft, status, hasUnsaved, onOpen, onCreate, onEdit, onClose, onSignIn, onShare, onImport }) {
++  const [draftEditor, setDraftEditor] = useState(null);
+   useEffect(() => {
+     if (!hasUnsaved) return undefined;
+     const warn = event => { event.preventDefault(); event.returnValue = true; };
+@@ -68,12 +75,14 @@ export default function GuestWorkspace({ theme, onTheme, drafts, draft, status,
+           <label>Paper size <select aria-label="Paper size" value={draft.size || 'a4'} onChange={event => onEdit({ size: event.target.value })}>
+             {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{size.label}</option>)}
+           </select></label>
++          <button type="button" className="secondary-btn codocs-add-page" disabled={!draftEditor}
++            onMouseDown={event => event.preventDefault()} onClick={() => addDocumentPage(draftEditor)}>+ Add Page</button>
+           <button type="button" className="secondary-btn" onClick={exportDraft}>Download draft</button>
+           <span role="status">{status === 'saved' ? 'Saved in this browser' : 'Not saved in this browser. Download a copy before leaving.'}</span>
+         </div>
+         <div className="paper-scroll rich-scroll">
+           <div className="paper text-paper rich-paper sized" style={paperStyle({ ...DEFAULT_SETUP, size: draft.size || 'a4' }, 100)}>
+-            <GuestEditor key={draft.id} draft={draft} onUpdate={onEdit} />
++            <GuestEditor key={draft.id} draft={draft} onUpdate={onEdit} onEditor={setDraftEditor} />
+           </div>
+         </div>
+       </> : <section className="workspace-page">
+diff --git a/frontend/src/rich/RichEditor.jsx b/frontend/src/rich/RichEditor.jsx
+index 4a864e9..c1d9b86 100644
+--- a/frontend/src/rich/RichEditor.jsx
++++ b/frontend/src/rich/RichEditor.jsx
+@@ -8,6 +8,7 @@ import { safeHref } from '../editing/format.js';
+ import { SelectionBubble } from './Dock.jsx';
+ import { collabExtensions } from './collab.js';
+ import { seedUpdate } from './yjsSeed.js';
++import { useManualPages } from './useManualPages.js';
+ import './rich.css';
+ 
+ // The page itself: a Tiptap editor that shows bold, italic, tables, lists and images as you type.
+@@ -122,6 +123,7 @@ const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, rea
+     },
+   });
+   editorRef.current = editor;
++  useManualPages(editor);
+ 
+   // Never leave the copy unsent: when the tab is hidden or closed, or this page goes away.
+   useEffect(() => {
+diff --git a/frontend/src/rich/manualPages.test.mjs b/frontend/src/rich/manualPages.test.mjs
+new file mode 100644
+index 0000000..f931efb
+--- /dev/null
++++ b/frontend/src/rich/manualPages.test.mjs
+@@ -0,0 +1,41 @@
++import assert from 'node:assert/strict';
++import { getSchema } from '@tiptap/core';
++import { EditorState, TextSelection } from '@tiptap/pm/state';
++import { prosemirrorToYXmlFragment, yXmlFragmentToProsemirrorJSON } from 'y-prosemirror';
++import * as Y from 'yjs';
++import { buildExtensions } from './extensions.js';
++import { appendPage } from './pageNodes.js';
++
++const schema = getSchema(buildExtensions());
++const paragraph = (text) => schema.nodes.paragraph.create(null, text ? schema.text(text) : null);
++const first = paragraph('Keep this text intact.');
++let state = EditorState.create({ schema, doc: schema.topNodeType.create(null, first) });
++state = state.apply(state.tr.setSelection(TextSelection.create(state.doc, 6, 10)));
++const after = state.apply(appendPage(state.tr));
++assert.ok(after.doc.firstChild.eq(first));
++assert.equal(after.doc.child(1).type.name, 'pageBreak');
++assert.equal(after.doc.child(1).attrs.kind, 'page');
++assert.ok(after.doc.lastChild.eq(paragraph()));
++assert.equal(after.selection.from, after.doc.content.size - 1);
++assert.equal(after.selection.$from.parent.type.name, 'paragraph');
++state = after.apply(after.tr.insertText('Page two'));
++state = state.apply(appendPage(state.tr));
++assert.equal(state.doc.childCount, 5);
++assert.equal(state.doc.child(2).textContent, 'Page two');
++
++const origin = new Y.Doc();
++const copy = new Y.Doc();
++prosemirrorToYXmlFragment(state.doc, origin.getXmlFragment('default'));
++Y.applyUpdate(copy, Y.encodeStateAsUpdate(origin));
++const shared = schema.nodeFromJSON(yXmlFragmentToProsemirrorJSON(copy.getXmlFragment('default')));
++assert.ok(shared.eq(state.doc), 'the same break and page text reach another Yjs document');
++origin.destroy();
++copy.destroy();
++
++const trailingBreak = EditorState.create({
++  schema, doc: schema.topNodeType.create(null, [first, schema.nodes.pageBreak.create()]),
++});
++const reopened = trailingBreak.apply(appendPage(trailingBreak.tr));
++assert.deepEqual(reopened.doc.content.content.map(n => n.type.name),
++  ['paragraph', 'pageBreak', 'paragraph', 'pageBreak', 'paragraph']);
++console.log('manual page tests passed');
+diff --git a/frontend/src/rich/pageNodes.js b/frontend/src/rich/pageNodes.js
+index f752be9..b1876c1 100644
+--- a/frontend/src/rich/pageNodes.js
++++ b/frontend/src/rich/pageNodes.js
+@@ -1,12 +1,37 @@
+ // New building blocks for page layout: page / section breaks, footnotes and citations.
+ // They are normal Tiptap nodes, so they are shared live through Yjs and survive in the HTML copy.
+ import { Node } from '@tiptap/core';
++import { Fragment } from '@tiptap/pm/model';
++import { TextSelection } from '@tiptap/pm/state';
+ import { citationLabel } from './notes.js';
+ import { cleanSection, sectionLabel } from './pageSetup.js';
+ 
+ const attr = (htmlName) => ({ default: '', rendered: false, parseHTML: (el) => el.getAttribute(htmlName) || '' });
+ const clip = (v, n) => String(v ?? '').slice(0, n);
+ 
++export function appendPage(tr) {
++  const { pageBreak, paragraph } = tr.doc.type.schema.nodes;
++  const end = tr.doc.content.size;
++  // A trailing break from an older document may not yet have a writable block.
++  const nodes = [
++    ...(tr.doc.lastChild?.type === pageBreak ? [paragraph.create()] : []),
++    pageBreak.create(),
++    paragraph.create(),
++  ];
++  tr.insert(end, Fragment.fromArray(nodes));
++  return tr.setSelection(TextSelection.create(tr.doc, tr.doc.content.size - 1));
++}
++
++function pageBreakAttrs(node) {
++  if (node.attrs.kind !== 'section') return { 'data-page-break': 'page' };
++  const sec = cleanSection(node.attrs);
++  const attrs = { 'data-page-break': 'section', 'data-label': sectionLabel(sec) };
++  if (sec.columns) attrs['data-columns'] = String(sec.columns);
++  if (sec.orientation) attrs['data-orientation'] = sec.orientation;
++  if (sec.margins) attrs['data-margins'] = sec.margins;
++  return attrs;
++}
++
+ // A hard break: the next text starts on a new printed page. A "section" break is a page break that is
+ // labelled differently, and it can set columns, orientation and margins for the text after it (see
+ // pageSetup.js). Those take effect when printing or saving as PDF.
+@@ -25,17 +50,37 @@ export const PageBreak = Node.create({
+     };
+   },
+   parseHTML() { return [{ tag: 'hr[data-page-break]', priority: 1000 }]; },
+-  renderHTML({ node }) {
+-    if (node.attrs.kind !== 'section') return ['hr', { 'data-page-break': 'page' }];
+-    const sec = cleanSection(node.attrs);
+-    const attrs = { 'data-page-break': 'section', 'data-label': sectionLabel(sec) };
+-    if (sec.columns) attrs['data-columns'] = String(sec.columns);
+-    if (sec.orientation) attrs['data-orientation'] = sec.orientation;
+-    if (sec.margins) attrs['data-margins'] = sec.margins;
+-    return ['hr', attrs];
++  renderHTML({ node }) { return ['hr', pageBreakAttrs(node)]; },
++  addNodeView() {
++    return ({ node, view }) => {
++      const dom = view.dom.ownerDocument.createElement('hr');
++      let old = {};
++      const render = (current) => {
++        const next = pageBreakAttrs(current);
++        for (const name in old) if (!(name in next)) dom.removeAttribute(name);
++        for (const [name, value] of Object.entries(next)) dom.setAttribute(name, value);
++        old = next;
++      };
++      render(node);
++      return {
++        dom,
++        update(next) {
++          if (node.type !== next.type) return false;
++          render(next);
++          return true;
++        },
++        // Spacing and page numbers are screen-only, not document content.
++        ignoreMutation: ({ type }) => type === 'attributes',
++      };
++    };
+   },
+   addCommands() {
+     return {
++      appendPage: () => ({ tr, dispatch, editor }) => {
++        if (!editor.isEditable) return false;
++        if (dispatch) appendPage(tr);
++        return true;
++      },
+       insertPageBreak: (kind = 'page', layout = {}) => ({ commands }) => commands.insertContent({
+         type: 'pageBreak',
+         attrs: kind === 'section' ? { kind, ...cleanSection(layout) } : { kind },
+diff --git a/frontend/src/rich/paperSize.css b/frontend/src/rich/paperSize.css
+index 40b9989..64d9c56 100644
+--- a/frontend/src/rich/paperSize.css
++++ b/frontend/src/rich/paperSize.css
+@@ -1,5 +1,5 @@
+ /* Physical page proportions, fitted to the writing viewport when it is narrow.
+-   Long documents still scroll continuously; printing handles the page breaks. */
++   Manual breaks separate sheets on screen; print also paginates long text. */
+ .paper-scroll.rich-scroll {
+   container-type: inline-size;
+   padding-bottom: 68px;
+@@ -26,3 +26,53 @@
+       min(36px, var(--m-bottom, 36px)) min(16px, var(--m-left, 16px));
+   }
+ }
++
++/* Separate the sheets visually at manual breaks without changing the saved HTML. */
++.paper.text-paper.rich-paper.sized {
++  --page-edge-left: var(--m-left, 25mm);
++  --page-edge-right: var(--m-right, 25mm);
++  --page-edge-top: var(--m-top, 25mm);
++}
++
++.rich-paper.sized .rich-root { padding-bottom: var(--last-page-fill, 0px); }
++
++.rich-paper.sized .rich-content > hr[data-page-break][data-next-page] {
++  --page-gutter: 20px;
++  display: block;
++  clear: both;
++  column-span: all;
++  border: 0;
++  margin: 0;
++  height: calc(var(--page-remainder, 0px) + var(--page-gutter) + var(--page-edge-top));
++}
++
++.rich-paper.sized .rich-content > hr[data-page-break][data-next-page]::after {
++  content: attr(data-next-page);
++  display: grid;
++  place-items: center;
++  left: calc(-1 * var(--page-edge-left));
++  right: calc(-1 * var(--page-edge-right));
++  top: var(--page-remainder, 0px);
++  height: var(--page-gutter);
++  padding: 0 4px;
++  transform: none;
++  box-sizing: border-box;
++  background: var(--bg, #eeedf5);
++  border-block: 1px solid var(--line2, #cdc9dc);
++  text-align: center;
++  color: var(--text2, #524b6b);
++}
++
++.rich-paper.sized .rich-content > hr[data-page-break].ProseMirror-selectednode::after {
++  border-color: var(--accent, #785acd);
++}
++
++.codocs-add-page { white-space: nowrap; }
++
++@media (max-width: 760px) {
++  .paper.text-paper.rich-paper.sized {
++    --page-edge-left: min(16px, var(--m-left, 16px));
++    --page-edge-right: min(16px, var(--m-right, 16px));
++    --page-edge-top: min(20px, var(--m-top, 20px));
++  }
++}
+diff --git a/frontend/src/rich/useManualPages.js b/frontend/src/rich/useManualPages.js
+new file mode 100644
+index 0000000..9c9a67e
+--- /dev/null
++++ b/frontend/src/rich/useManualPages.js
+@@ -0,0 +1,70 @@
++// Screen layout for explicit page/section breaks. The spacers live only in the views:
++// ProseMirror, Yjs, saved HTML and print continue to use the existing pageBreak node.
++import { useEffect } from 'react';
++
++export function useManualPages(editor) {
++  useEffect(() => {
++    if (!editor || editor.isDestroyed) return undefined;
++    const content = editor.view.dom;
++    const root = content.closest('.rich-root');
++    const paper = content.closest('.rich-paper.sized');
++    if (!root || !paper) return undefined;
++    const win = content.ownerDocument.defaultView;
++    let frame = 0;
++    const px = value => Number.parseFloat(value) || 0;
++    const setPx = (el, key, number) => {
++      const next = `${Math.max(0, Math.round(number))}px`;
++      if (el.style.getPropertyValue(key) !== next) el.style.setProperty(key, next);
++    };
++    const measure = () => {
++      frame = 0;
++      const markers = [...content.querySelectorAll(':scope > hr[data-page-break]')];
++      if (!markers.length) { root.style.removeProperty('--last-page-fill'); return; }
++      const style = win.getComputedStyle(paper);
++      const paperBox = paper.getBoundingClientRect();
++      const pageHeight = px(style.minHeight);
++      if (!pageHeight || !paperBox.width) return;
++      const bottom = px(style.paddingBottom);
++      let pageTop = paperBox.top;
++      for (const [index, marker] of markers.entries()) {
++        const edge = marker.getBoundingClientRect().top;
++        const gapTop = Math.max(edge + bottom, pageTop + pageHeight);
++        setPx(marker, '--page-remainder', gapTop - edge);
++        const label = marker.getAttribute('data-label');
++        const caption = `Page ${index + 2}${label ? ` · ${label}` : ''}`;
++        if (marker.dataset.nextPage !== caption) marker.dataset.nextPage = caption;
++        pageTop = gapTop + px(win.getComputedStyle(marker).getPropertyValue('--page-gutter'));
++      }
++      setPx(root, '--last-page-fill', pageTop + pageHeight - root.getBoundingClientRect().bottom
++        + px(root.style.getPropertyValue('--last-page-fill')) - bottom);
++    };
++    const schedule = () => { if (!frame) frame = win.requestAnimationFrame(measure); };
++    const resize = new win.ResizeObserver(schedule);
++    resize.observe(content);
++    resize.observe(paper);
++    const attrs = new win.MutationObserver(schedule);
++    attrs.observe(paper, { attributes: true, attributeFilter: ['class', 'style'] });
++    content.addEventListener('load', schedule, true);
++    editor.on('transaction', schedule);
++    schedule();
++    return () => {
++      if (frame) win.cancelAnimationFrame(frame);
++      resize.disconnect();
++      attrs.disconnect();
++      content.removeEventListener('load', schedule, true);
++      editor.off('transaction', schedule);
++      root.style.removeProperty('--last-page-fill');
++    };
++  }, [editor]);
++}
++
++export function addDocumentPage(editor) {
++  if (!editor?.isEditable || editor.isDestroyed || !editor.commands.appendPage()) return;
++  editor.commands.focus(undefined, { scrollIntoView: false });
++  const win = editor.view.dom.ownerDocument.defaultView;
++  const newPage = editor.view.dom.lastElementChild;
++  // Let the editor position the cursor and the screen layout establish the page gap.
++  win.requestAnimationFrame(() => win.requestAnimationFrame(() => {
++    if (!editor.isDestroyed && newPage?.isConnected) newPage.scrollIntoView({ block: 'nearest' });
++  }));
++}

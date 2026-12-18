@@ -1,0 +1,1291 @@
+diff --git a/frontend/package-lock.json b/frontend/package-lock.json
+index c36919f..5ffe1b3 100644
+--- a/frontend/package-lock.json
++++ b/frontend/package-lock.json
+@@ -32,7 +32,9 @@
+         "@tiptap/pm": "^2.11.5",
+         "@tiptap/react": "^2.11.5",
+         "@tiptap/starter-kit": "^2.11.5",
++        "fflate": "0.8.2",
+         "lucide-react": "^0.468.0",
++        "pdfjs-dist": "5.7.284",
+         "qrcode": "^1.5.4",
+         "react": "^18.3.1",
+         "react-dom": "^18.3.1",
+@@ -768,6 +770,271 @@
+         "@jridgewell/sourcemap-codec": "^1.4.14"
+       }
+     },
++    "node_modules/@napi-rs/canvas": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas/-/canvas-0.1.100.tgz",
++      "integrity": "sha512-xglYA6q3XO5P3BNJYxVZ1IV7DLVjp1Py6nwag88YntrS+3vKHyYcMqXVS4ZztJmwz2uGvz1FWhI/4LgbR5uQDA==",
++      "license": "MIT",
++      "optional": true,
++      "workspaces": [
++        "e2e/*"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      },
++      "optionalDependencies": {
++        "@napi-rs/canvas-android-arm64": "0.1.100",
++        "@napi-rs/canvas-darwin-arm64": "0.1.100",
++        "@napi-rs/canvas-darwin-x64": "0.1.100",
++        "@napi-rs/canvas-linux-arm-gnueabihf": "0.1.100",
++        "@napi-rs/canvas-linux-arm64-gnu": "0.1.100",
++        "@napi-rs/canvas-linux-arm64-musl": "0.1.100",
++        "@napi-rs/canvas-linux-riscv64-gnu": "0.1.100",
++        "@napi-rs/canvas-linux-x64-gnu": "0.1.100",
++        "@napi-rs/canvas-linux-x64-musl": "0.1.100",
++        "@napi-rs/canvas-win32-arm64-msvc": "0.1.100",
++        "@napi-rs/canvas-win32-x64-msvc": "0.1.100"
++      }
++    },
++    "node_modules/@napi-rs/canvas-android-arm64": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-android-arm64/-/canvas-android-arm64-0.1.100.tgz",
++      "integrity": "sha512-hjhCKhntPv9+t4ckHymdx0phYNcVW+GKQR6Lzw2zE+pOVjOplSmtx9nNNknTjbEDLcuLZqA1y8ufKg1XfgftzQ==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "android"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-darwin-arm64": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-darwin-arm64/-/canvas-darwin-arm64-0.1.100.tgz",
++      "integrity": "sha512-2PcswRaC7Ly645DGt88///zuFDhJxJYdKAs1uU3mfk1atYkXufgcgLfBpk6Tm12nCQBaNt1wpybuPZ4qOhTo8A==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-darwin-x64": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-darwin-x64/-/canvas-darwin-x64-0.1.100.tgz",
++      "integrity": "sha512-ePNZtj7pNIva/siZMg+HmbeozkIjqUIYdoymH8HaA3qK7LfzFN4WMBM8G6HQ9ZC+H3+Dnn5pqtiXpgLykaPOhw==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-arm-gnueabihf": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-arm-gnueabihf/-/canvas-linux-arm-gnueabihf-0.1.100.tgz",
++      "integrity": "sha512-d5cDB48oWFGU8/XPhUOFAlySgb/VAu7D+s8fi55K1Pcfg8aPplHWqMgibhVLU8ky7Pyg/fuiVLz4Nf3JrSTuUA==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-arm64-gnu": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-arm64-gnu/-/canvas-linux-arm64-gnu-0.1.100.tgz",
++      "integrity": "sha512-rDxgxRu69RvDlX/bh9o22DxLsGr8EqsNgotL9+RwQE1S0b0cqeatqsw6aW45mukm0B42DIAaAacKaYQ8cqS1nw==",
++      "cpu": [
++        "arm64"
++      ],
++      "libc": [
++        "glibc"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-arm64-musl": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-arm64-musl/-/canvas-linux-arm64-musl-0.1.100.tgz",
++      "integrity": "sha512-K3mDW66N+xT2/V439u1alFANiBUjdEx2gLiNYnCmUsva5jZMxWTjafBYwTzYK+EMFMHrUoabuU+T1BIP5CgbYQ==",
++      "cpu": [
++        "arm64"
++      ],
++      "libc": [
++        "musl"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-riscv64-gnu": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-riscv64-gnu/-/canvas-linux-riscv64-gnu-0.1.100.tgz",
++      "integrity": "sha512-mooqUBTIsccZpnoQC4NgrC1v6C1vof39etLNMnBwCY+p0gajWJvAHLGQ6g/gGyS5YrpDW+GefSN4+Cvcr08UWw==",
++      "cpu": [
++        "riscv64"
++      ],
++      "libc": [
++        "glibc"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-x64-gnu": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-0.1.100.tgz",
++      "integrity": "sha512-1eCvkDCazm7FFhsT7DfGOdSaHgZVK3bt/dSBl5EWHOWmnz+I7j8tPseJqqD81NF+MH21jKUK4wQSDjN0mdhnTg==",
++      "cpu": [
++        "x64"
++      ],
++      "libc": [
++        "glibc"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-linux-x64-musl": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-linux-x64-musl/-/canvas-linux-x64-musl-0.1.100.tgz",
++      "integrity": "sha512-20arT6lnI19S68qNlii73TSEDbECNgzMz2EpldC1V3mZFuRkeujXkcebRk0LRJe9SEUAooYiLokfMViY8IX7yA==",
++      "cpu": [
++        "x64"
++      ],
++      "libc": [
++        "musl"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-win32-arm64-msvc": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-win32-arm64-msvc/-/canvas-win32-arm64-msvc-0.1.100.tgz",
++      "integrity": "sha512-DZFFT1wIAg37LJw37yhMRFfjATd3vTQzjZ1Yki8u2vhO6Hi5VE6BVaGQ1aaDu7xb4iMErz+9EOwjpS7xcxFeBw==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
++    "node_modules/@napi-rs/canvas-win32-x64-msvc": {
++      "version": "0.1.100",
++      "resolved": "https://registry.npmjs.org/@napi-rs/canvas-win32-x64-msvc/-/canvas-win32-x64-msvc-0.1.100.tgz",
++      "integrity": "sha512-MyT1j3mHC2+Lu4pBi9mKyMJhtP6U7k7EldY7sj/uS5gJA65gTXt8MefJQXLJo5d/vZbuWmfxzkEUNc/urV3pHA==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": ">= 10"
++      },
++      "funding": {
++        "type": "github",
++        "url": "https://github.com/sponsors/Brooooooklyn"
++      }
++    },
+     "node_modules/@napi-rs/lzma-linux-x64-gnu": {
+       "version": "1.5.1",
+       "resolved": "https://registry.npmjs.org/@napi-rs/lzma-linux-x64-gnu/-/lzma-linux-x64-gnu-1.5.1.tgz",
+@@ -2164,6 +2431,12 @@
+       "integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==",
+       "license": "MIT"
+     },
++    "node_modules/fflate": {
++      "version": "0.8.2",
++      "resolved": "https://registry.npmjs.org/fflate/-/fflate-0.8.2.tgz",
++      "integrity": "sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A==",
++      "license": "MIT"
++    },
+     "node_modules/find-up": {
+       "version": "4.1.0",
+       "resolved": "https://registry.npmjs.org/find-up/-/find-up-4.1.0.tgz",
+@@ -2471,6 +2744,18 @@
+         "node": ">=8"
+       }
+     },
++    "node_modules/pdfjs-dist": {
++      "version": "5.7.284",
++      "resolved": "https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-5.7.284.tgz",
++      "integrity": "sha512-h4EdYQczmGhbOlqc3PPZwxevn7ApdWPbovAuWXOB/DjIyigSnwfy2oze7c6mRcSr9XgLp3eN3EeL4DyySTPMFw==",
++      "license": "Apache-2.0",
++      "engines": {
++        "node": ">=22.13.0 || >=24"
++      },
++      "optionalDependencies": {
++        "@napi-rs/canvas": "^0.1.100"
++      }
++    },
+     "node_modules/picocolors": {
+       "version": "1.1.1",
+       "resolved": "https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz",
+diff --git a/frontend/package.json b/frontend/package.json
+index 5156bb2..02b17b7 100644
+--- a/frontend/package.json
++++ b/frontend/package.json
+@@ -7,7 +7,7 @@
+     "dev": "vite",
+     "build": "vite build",
+     "preview": "vite preview",
+-    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
++    "test": "node src/editing/format.test.mjs && node src/editing/render.test.mjs && node src/editing/typing.test.mjs && node src/editing/legacyDrafts.test.mjs && node src/docs/listing.test.mjs && node src/docs/importFile.test.mjs && node src/rich/html.test.mjs && node src/rich/diff.test.mjs && node src/rich/find.test.mjs && node src/rich/pageSetup.test.mjs && node src/rich/notes.test.mjs && node src/rich/frames.test.mjs && node src/rich/localBackup.test.mjs && node src/rich/seqTracker.test.mjs && node src/rich/yjs.test.mjs"
+   },
+   "dependencies": {
+     "@tiptap/core": "^2.11.5",
+@@ -34,7 +34,9 @@
+     "@tiptap/pm": "^2.11.5",
+     "@tiptap/react": "^2.11.5",
+     "@tiptap/starter-kit": "^2.11.5",
++    "fflate": "0.8.2",
+     "lucide-react": "^0.468.0",
++    "pdfjs-dist": "5.7.284",
+     "qrcode": "^1.5.4",
+     "react": "^18.3.1",
+     "react-dom": "^18.3.1",
+diff --git a/frontend/src/App.jsx b/frontend/src/App.jsx
+index a3c6e20..2e90fd9 100644
+--- a/frontend/src/App.jsx
++++ b/frontend/src/App.jsx
+@@ -13,7 +13,12 @@ import ShortcutsModal from './components/ShortcutsModal.jsx';
+ import ProfileModal from './components/ProfileModal.jsx';
+ import InviteDialog from './components/InviteDialog.jsx';
+ import Toasts from './components/Toasts.jsx';
++import GuestWorkspace from './components/GuestWorkspace.jsx';
++import FileImport from './components/FileImport.jsx';
++import { importToHtml, readImportFile } from './docs/importFile.js';
++import { DOCUMENT_LIMIT, draftTitle, readDrafts, writeDraft } from './docs/guestDrafts.js';
+ import { clearLegacyDrafts } from './editing/legacyDrafts.js';
++import { cleanHtml } from './rich/html.js';
+ import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
+ 
+ const NAV_KEY = 'collab.sidebar';
+@@ -44,6 +49,16 @@ export default function App() {
+   const [profileOpen, setProfileOpen] = useState(false);
+   const [helpOpen, setHelpOpen] = useState(false);
+   const pendingImport = useRef(null); // a file dropped on the sign-in page
++  const [loginOpen, setLoginOpen] = useState(false);
++  const [guestDrafts, setGuestDrafts] = useState(readDrafts);
++  const [guestId, setGuestId] = useState(null);
++  const [guestUnsaved, setGuestUnsaved] = useState(() => new Set());
++  const guestDraftsRef = useRef(guestDrafts);
++  const [transferDraft, setTransferDraft] = useState(null);
++  const [copyingDraft, setCopyingDraft] = useState(false);
++  const copyingRef = useRef(false);
++  const guestDraft = guestDrafts.find((d) => d.id === guestId);
++
+ 
+   const toast = useCallback((text, kind = 'info') => {
+     const id = Math.random();
+@@ -64,7 +79,7 @@ export default function App() {
+ 
+   const logout = useCallback((msg) => {
+     const finish = () => {
+-      setToken(null); setTok(null); setActive(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
++      setToken(null); setTok(null); setActive(null); setLoginOpen(false); setTransferDraft(null); setDocs(null); setTrash(null); setView('all'); setMe(null);
+       if (typeof msg === 'string' && msg) toast(msg, 'warn');
+     };
+     // Session expiry (a message): unsent changes stay on this device and come back after signing in again.
+@@ -102,22 +117,67 @@ const guard = useCallback((err) => {
+   const loadFolders = useCallback(() => api.listFolders().then(setFolders).catch(guard), [guard]);
+   const reload = useCallback(() => Promise.all([loadDocs(), loadTrash(), loadFolders()]), [loadDocs, loadTrash, loadFolders]);
+ 
+-  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role }), []);
++  const open = useCallback((d) => setActive({ id: d.id, title: d.title, role: d.role, initialPaperSize: d.initialPaperSize }), []);
++
++  const rememberGuest = (draft) => {
++    const saved = writeDraft(draft);
++    setGuestUnsaved(previous => {
++      const next = new Set(previous);
++      if (saved) next.delete(draft.id); else next.add(draft.id);
++      return next;
++    });
++    guestDraftsRef.current = [draft, ...guestDraftsRef.current.filter((entry) => entry.id !== draft.id)];
++    setGuestDrafts(guestDraftsRef.current);
++  };
++
++  const createGuestDraft = (title = 'Untitled document', html = '<p></p>') => {
++    const draft = { id: crypto.randomUUID(), title, html, size: 'a4', updatedAt: Date.now() };
++    rememberGuest(draft);
++    setGuestId(draft.id);
++  };
+ 
+-  // A text file dropped on the sign-in page becomes a new document (plain text only).
+-  const importFile = useCallback(async (file) => {
++  const importFile = useCallback(async (file, count = 1) => {
+     try {
+-      if (file.size > 900_000) throw new Error('That file is too large to import (about 900 KB at most).');
+-      const text = (await file.text()).replace(/\r\n?/g, '\n'); // the text box always uses \n
+-      if (text.includes('\u0000')) throw new Error('Only plain-text files can be imported.');
+-      const title = file.name.replace(/\.[^.]+$/, '').trim().slice(0, 200) || 'Imported document';
+-      const d = await api.createDoc(title, '', text, '');
++      if (count > 1) throw new Error('Import one file at a time.');
++      const imported = await readImportFile(file);
++      const html = importToHtml(imported);
++      if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
++      const title = draftTitle(imported.title);
++      const d = await api.createDoc(title, '', html, '');
+       await loadDocs();
+       toast(`Imported ${file.name}`, 'ok');
+       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
+     } catch (err) { guard(err); }
+   }, [loadDocs, toast, guard, open]);
+ 
++  const importGuest = async (file, count) => {
++    try {
++      if (count > 1) throw new Error('Import one file at a time.');
++      const imported = await readImportFile(file);
++      const html = importToHtml(imported);
++      if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
++      createGuestDraft(draftTitle(imported.title), html);
++      toast(`Imported ${file.name}`, 'ok');
++    } catch (err) { toast(err.message || 'Could not import this file.', 'warn'); }
++  };
++
++  const continueToShare = async () => {
++    if (!transferDraft || !me || copyingRef.current) return;
++    copyingRef.current = true;
++    setCopyingDraft(true);
++    try {
++      if (transferDraft.html.length > DOCUMENT_LIMIT) throw new Error('This draft is too large to copy. Download it or shorten it first.');
++      const html = cleanHtml(transferDraft.html);
++      const d = await api.createDoc(draftTitle(transferDraft.title), '', html, '');
++      const cloud = { id: d.id, title: d.title ?? draftTitle(transferDraft.title), role: 'OWNER', initialPaperSize: transferDraft.size };
++      setTransferDraft(null);
++      open(cloud);
++      setShareDoc(cloud);
++      await loadDocs();
++    } catch (err) { guard(err); }
++    finally { copyingRef.current = false; setCopyingDraft(false); }
++  };
++
+   useEffect(() => {
+     if (!token) return;
+     reload();
+@@ -278,15 +338,30 @@ const guard = useCallback((err) => {
+   const declinedInvite = async () => {await api.declineInvite(invite);setPendingInvites(old=>old.filter(x=>x.token!==invite));closeInvite();};
+   useEffect(()=>{const change=()=>{const v=new URLSearchParams(window.location.hash.slice(1)).get('invite');if(v)setInvite(v);};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
+ 
+-  if (!token || verificationToken) {
++  if (verificationToken || (!token && (loginOpen || invite))) {
+     return (
+       <>
+-        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); }} onLogin={(t, file) => { pendingImport.current = file || null; setToken(t); setTok(t); }} />
++        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); setLoginOpen(true); }} onLogin={(t, file) => { pendingImport.current = file || null; setLoginOpen(false); setToken(t); setTok(t); }} />
++        {!verificationToken && <button type="button" className="secondary-btn codocs-back-guest" onClick={() => { if (invite) closeInvite(); setLoginOpen(false); setTransferDraft(null); }}>Back to guest workspace</button>}
+         <Toasts items={toasts} onDismiss={dismissToast} />
+       </>
+     );
+   }
+ 
++  if (!token) return <>
++    <GuestWorkspace theme={theme} onTheme={toggleTheme} drafts={guestDrafts} draft={guestDraft}
++      status={guestUnsaved.has(guestId) ? 'unsaved' : 'saved'} hasUnsaved={guestUnsaved.size > 0}
++      onOpen={setGuestId} onCreate={() => createGuestDraft()} onClose={() => setGuestId(null)}
++      onEdit={fields => {
++        const current = guestDraftsRef.current.find(d => d.id === guestId);
++        if (current) rememberGuest({ ...current, ...fields, updatedAt: Date.now() });
++      }}
++      onSignIn={() => { setTransferDraft(null); setLoginOpen(true); }}
++      onShare={() => { setTransferDraft(guestDraft); setLoginOpen(true); }}
++      onImport={importGuest} />
++    <Toasts items={toasts} onDismiss={dismissToast} />
++  </>;
++
+   const moveToFolder = async (id, folderId) => {
+     try {
+       await api.moveDoc(id, folderId);
+@@ -338,17 +413,24 @@ const guard = useCallback((err) => {
+             key={active.id} doc={activeDoc} token={token} theme={theme} onTheme={toggleTheme}
+             onExit={exit} onLogout={logout} toast={toast} onDelete={remove} onDetails={setDetails}
+             onStar={star} onTitle={remoteTitle} onShare={setShareDoc} onDuplicate={duplicate} onShortcuts={() => setHelpOpen(true)}
++            fileImport={<FileImport onImport={importFile} />}
+           />
+         ) : (
+           <>
+             <header className="topbar">
+               <div className="breadcrumbs"><span>Workspace</span><b>{topTitle === 'all' ? 'Home' : topTitle[0].toUpperCase() + topTitle.slice(1)}</b></div>
+               <div className="topbar-actions">
++                <FileImport onImport={importFile} />
+                 <button type="button" className="bare-icon theme-toggle" onClick={toggleTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
+                   {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+                 </button>
+               </div>
+             </header>
++            {transferDraft && <section className="codocs-transfer" aria-label="Share a guest draft">
++              <span>Copy “{draftTitle(transferDraft.title)}” to {me?.email || me?.name || 'your account'} before sharing? The browser draft stays here.</span>
++              <button type="button" className="secondary-btn" disabled={!me || copyingDraft} onClick={continueToShare}>{copyingDraft ? 'Copying…' : 'Copy and open Share'}</button>
++              <button type="button" className="secondary-btn" disabled={copyingDraft} onClick={() => setTransferDraft(null)}>Not now</button>
++            </section>}
+             {pendingInvites.length>0&&<section className="dashboard-invites"><h3>Pending invitations ({pendingInvites.length})</h3>{pendingInvites.map(i=><div className="dashboard-invite" key={i.token}><div><strong>{i.title}</strong><small>{i.ownerName} · {i.role.toLowerCase()}</small></div><button type="button" className="secondary-btn" onClick={()=>setInvite(i.token)}>Review</button></div>)}</section>}
+             <Workspace view={view} docs={docs} trash={trash} folders={folders} foldersLoaded={foldersLoaded} onNew={() => setNewOpen(true)} actions={actions} />
+           </>
+diff --git a/frontend/src/components/Editor.jsx b/frontend/src/components/Editor.jsx
+index b3518bd..e73f8de 100644
+--- a/frontend/src/components/Editor.jsx
++++ b/frontend/src/components/Editor.jsx
+@@ -13,7 +13,7 @@ import PromptModal from './PromptModal.jsx';
+ import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
+ import PointerLayer from '../rich/PointerLayer.jsx';
+ import { collectNotes, collectEndnotes, collectBookmarks, insertOrUpdateBibliography, notesHtml, endnotesHtml } from '../rich/notes.js';
+-import { customStyleCss, paperStyle } from '../rich/pageSetup.js';
++import { customStyleCss, pageSizeLabel, paperStyle, SIZES } from '../rich/pageSetup.js';
+ import SectionModal from './SectionModal.jsx';
+ import { usePageSetup } from '../rich/usePageSetup.js';
+ import Dock from '../rich/Dock.jsx';
+@@ -42,7 +42,7 @@ const cap = (r) => (r ? r[0] + r.slice(1).toLowerCase() : '');
+ //   * my name and role, role changes and renames: INFO frames from the server,
+ //   * the HTML copy used for search, versions and print: sent to the server with a COPY frame.
+ // A document that existed before the Yjs move is seeded from its stored HTML, fetched over REST.
+-export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts }) {
++export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, toast, onDelete, onDetails, onStar, onTitle, onShare, onDuplicate, onShortcuts, fileImport }) {
+   const [status, setStatus] = useState('connecting'); // connecting | online | offline
+   const [synced, setSynced] = useState(false); // the stored page has arrived at least once
+   const [role, setRole] = useState(() => normRole(doc.role));
+@@ -63,7 +63,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
+   const paperRef = useRef(null); // the page element, for the pointer layer
+   const [typingNames, setTypingNames] = useState([]);
+   const [events, setEvents] = useState([]);
+-  const [panelOpen, setPanelOpen] = useState(() => window.innerWidth > 1020); // overlay on narrow screens, so start closed there
++  const [panelOpen, setPanelOpen] = useState(false); // leave the full writing area open until the side panel is requested
+   const [tab, setTab] = useState('versions');
+   const [profiles,setProfiles]=useState({});
+   useEffect(()=>{let active=true;const refresh=()=>api.profiles(doc.id).then(rows=>{if(active)setProfiles(Object.fromEntries(rows.map(p=>[p.id,p])));}).catch(()=>{});refresh();const timer=setInterval(refresh,60000);return()=>{active=false;clearInterval(timer);};},[doc.id]);
+@@ -119,6 +119,12 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
+   // Page layout: size, margins, columns, header / footer, watermark (shared through Yjs), and the
+   // dialogs for page setup, footnotes and citations.
+   const [pageSetup, updatePageSetup] = usePageSetup(yjs);
++  const seededPaperSize = useRef(false);
++  useEffect(() => {
++    if (!doc.initialPaperSize || !yjs || readOnly || seededPaperSize.current) return;
++    const map = yjs.doc.getMap('pageSetup');
++    if (map.has('v') || updatePageSetup({ size: doc.initialPaperSize })) seededPaperSize.current = true;
++  }, [doc.initialPaperSize, yjs, readOnly, updatePageSetup, status]);
+   const [layoutDialog, setLayoutDialog] = useState(null); // 'pageSetup' | 'footnote' | 'citation'
+   const insertSpecial = (kind) => {
+     if (kind === 'section') {
+@@ -450,6 +456,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
+           <b>{doc.title || 'Untitled'}</b>
+         </div>
+         <div className="topbar-actions">
++          {fileImport}
+           <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
+             {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
+           </div>
+@@ -466,6 +473,10 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
+       <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
+         <section className="editor-main">
+           <div className="doc-topline compact">
++            <select className="codocs-paper-size" aria-label="Paper size" title="Paper size" value={pageSetup.size} disabled={readOnly}
++              onChange={event => updatePageSetup({ size: event.target.value })}>
++              {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{pageSizeLabel(size)}</option>)}
++            </select>
+             <div className="doc-title-wrap">
+               <button type="button" className="back-btn" onClick={() => onExit()} title="Back to documents" aria-label="Back to documents"><ArrowLeft size={16} /></button>
+               {canEdit
+diff --git a/frontend/src/components/FileImport.jsx b/frontend/src/components/FileImport.jsx
+new file mode 100644
+index 0000000..b0ee38a
+--- /dev/null
++++ b/frontend/src/components/FileImport.jsx
+@@ -0,0 +1,68 @@
++import { useEffect, useRef, useState } from 'react';
++import { Upload } from 'lucide-react';
++import { IMPORT_ACCEPT } from '../docs/importFile.js';
++
++// Native drag-and-drop for desktop, with a picker for touch devices and keyboard users.
++export default function FileImport({ onImport }) {
++  const picker = useRef(null);
++  const depth = useRef(0);
++  const [dragging, setDragging] = useState(false);
++  const [busy, setBusy] = useState(false);
++  const inFlight = useRef(false);
++  const onImportRef = useRef(onImport);
++  onImportRef.current = onImport;
++
++  const importOne = async (files) => {
++    if (!files?.length || inFlight.current) return;
++    inFlight.current = true;
++    setBusy(true);
++    try { await onImportRef.current(files[0], files.length); }
++    finally { inFlight.current = false; setBusy(false); }
++  };
++
++  useEffect(() => {
++    const hasFiles = (event) => Array.from(event.dataTransfer?.types ?? []).includes('Files');
++    const enter = (event) => {
++      if (!hasFiles(event)) return;
++      event.preventDefault();
++      depth.current++;
++      setDragging(true);
++    };
++    const over = (event) => {
++      if (!hasFiles(event)) return;
++      event.preventDefault();
++      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
++    };
++    const leave = () => {
++      depth.current = Math.max(0, depth.current - 1);
++      if (!depth.current) setDragging(false);
++    };
++    const drop = (event) => {
++      depth.current = 0;
++      setDragging(false);
++      if (!event.dataTransfer?.files.length) return;
++      event.preventDefault();
++      event.stopPropagation();
++      void importOne(event.dataTransfer.files);
++    };
++    window.addEventListener('dragenter', enter, true);
++    window.addEventListener('dragover', over, true);
++    window.addEventListener('dragleave', leave, true);
++    window.addEventListener('drop', drop, true);
++    return () => {
++      window.removeEventListener('dragenter', enter, true);
++      window.removeEventListener('dragover', over, true);
++      window.removeEventListener('dragleave', leave, true);
++      window.removeEventListener('drop', drop, true);
++    };
++  }, []);
++
++  return <>
++    <button type="button" className="secondary-btn codocs-import" disabled={busy} onClick={() => picker.current?.click()}>
++      <Upload size={15} aria-hidden="true" /> {busy ? 'Importing…' : 'Import file'}
++    </button>
++    <input type="file" aria-label="Choose file to import" ref={picker} accept={IMPORT_ACCEPT} hidden
++      onChange={event => { void importOne(event.target.files); event.target.value = ''; }} />
++    {dragging && <div className="codocs-drop-overlay" aria-hidden="true"><div>Drop a file to open it as a new document</div></div>}
++  </>;
++}
+diff --git a/frontend/src/components/GuestWorkspace.jsx b/frontend/src/components/GuestWorkspace.jsx
+new file mode 100644
+index 0000000..01426f9
+--- /dev/null
++++ b/frontend/src/components/GuestWorkspace.jsx
+@@ -0,0 +1,88 @@
++import { useEffect, useMemo, useState } from 'react';
++import { Moon, Sun } from 'lucide-react';
++import { EditorContent, useEditor } from '@tiptap/react';
++import { buildExtensions } from '../rich/extensions.js';
++import { cleanHtml } from '../rich/html.js';
++import { DEFAULT_SETUP, paperStyle, SIZES } from '../rich/pageSetup.js';
++import FileImport from './FileImport.jsx';
++import '../rich/rich.css';
++import './guestWorkspace.css';
++
++function GuestEditor({ draft, onUpdate }) {
++  const extensions = useMemo(() => buildExtensions(), []);
++  const [initialHtml] = useState(() => cleanHtml(draft.html));
++  const editor = useEditor({
++    extensions,
++    content: initialHtml,
++    editorProps: { attributes: { class: 'rich-content', 'aria-label': 'Document text' } },
++    onUpdate: ({ editor: current }) => onUpdate({ html: current.getHTML() }),
++  });
++  const last = (event) => event.preventDefault();
++  return <>
++    {editor && <div className="codocs-guest-format" aria-label="Formatting">
++      <button type="button" className="secondary-btn" onMouseDown={last} onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
++      <button type="button" className="secondary-btn" onMouseDown={last} onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
++      <button type="button" className="secondary-btn" onMouseDown={last} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>Heading</button>
++      <button type="button" className="secondary-btn" onMouseDown={last} onClick={() => editor.chain().focus().toggleBulletList().run()}>List</button>
++      <label>Selected image width <select aria-label="Selected image width" defaultValue="" onChange={event => {
++        const width = event.target.value;
++        if (width && editor.isActive('image')) editor.chain().focus().updateAttributes('image', { width }).run();
++        event.target.value = '';
++      }}><option value="">Resize image</option>{[25, 50, 75, 100].map(width => <option key={width} value={width + '%'}>{width}%</option>)}</select></label>
++    </div>}
++    <EditorContent editor={editor} className="rich-root" />
++  </>;
++}
++
++export default function GuestWorkspace({ theme, onTheme, drafts, draft, status, hasUnsaved, onOpen, onCreate, onEdit, onClose, onSignIn, onShare, onImport }) {
++  useEffect(() => {
++    if (!hasUnsaved) return undefined;
++    const warn = event => { event.preventDefault(); event.returnValue = true; };
++    window.addEventListener('beforeunload', warn);
++    return () => window.removeEventListener('beforeunload', warn);
++  }, [hasUnsaved]);
++  const exportDraft = () => {
++    const blob = new Blob(['<!doctype html><meta charset="utf-8">', cleanHtml(draft.html)], { type: 'text/html' });
++    const url = URL.createObjectURL(blob);
++    const link = document.createElement('a');
++    link.href = url;
++    link.download = (draft.title.trim().replace(/[^\p{L}\p{N}\-_ ]/gu, '') || 'draft') + '.html';
++    link.click();
++    setTimeout(() => URL.revokeObjectURL(url), 5000);
++  };
++  return <div className={'app codocs-guest ' + theme}>
++    <main className={'main-area ' + (draft ? 'editing' : '')}>
++      <header className="topbar">
++        <div className="breadcrumbs"><span>CoDocs</span><b>{draft ? 'Local draft' : 'Guest workspace'}</b></div>
++        <div className="topbar-actions codocs-guest-actions">
++          <button type="button" className="bare-icon theme-toggle" onClick={onTheme} aria-label="Toggle theme">{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
++          <FileImport onImport={onImport} />
++          <button type="button" className="secondary-btn" onClick={onSignIn}>Sign in / Sign up</button>
++          {draft && <button type="button" className="share-top-btn" onClick={onShare}>Share</button>}
++        </div>
++      </header>
++      {draft ? <>
++        <div className="codocs-guest-toolbar">
++          <button type="button" className="secondary-btn" onClick={onClose}>Back to drafts</button>
++          <input className="doc-title-input" aria-label="Document title" maxLength={200} value={draft.title} onChange={event => onEdit({ title: event.target.value })} />
++          <label>Paper size <select aria-label="Paper size" value={draft.size || 'a4'} onChange={event => onEdit({ size: event.target.value })}>
++            {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{size.label}</option>)}
++          </select></label>
++          <button type="button" className="secondary-btn" onClick={exportDraft}>Download draft</button>
++          <span role="status">{status === 'saved' ? 'Saved in this browser' : 'Not saved in this browser. Download a copy before leaving.'}</span>
++        </div>
++        <div className="paper-scroll rich-scroll">
++          <div className="paper text-paper rich-paper sized" style={paperStyle({ ...DEFAULT_SETUP, size: draft.size || 'a4' }, 100)}>
++            <GuestEditor key={draft.id} draft={draft} onUpdate={onEdit} />
++          </div>
++        </div>
++      </> : <section className="workspace-page">
++        <div className="workspace-heading"><div><h1>Guest workspace</h1><p>Start writing without an account. Drafts stay in this browser. Sign in to share.</p></div></div>
++        <div className="document-grid">
++          <button type="button" className="secondary-btn codocs-draft-card" onClick={onCreate}>+ New document</button>
++          {drafts.map(item => <button type="button" key={item.id} className="secondary-btn codocs-draft-card" onClick={() => onOpen(item.id)}>{item.title.trim() || 'Untitled document'}</button>)}
++        </div>
++      </section>}
++    </main>
++  </div>;
++}
+diff --git a/frontend/src/components/Login.jsx b/frontend/src/components/Login.jsx
+index 66df75b..6f5f41f 100644
+--- a/frontend/src/components/Login.jsx
++++ b/frontend/src/components/Login.jsx
+@@ -1,6 +1,7 @@
+ import { useRef, useState } from 'react';
+ import { ArrowRight, BookOpen, Download, History, Lock, Mail, ShieldCheck, Sparkles, Users } from 'lucide-react';
+ import { api } from '../api.js';
++import { IMPORT_ACCEPT } from '../docs/importFile.js';
+ import PasswordRules, { isStrongPassword } from './PasswordRules.jsx';
+ 
+ const EMAIL_RE = /^\S+@\S+\.\S+$/;
+@@ -10,7 +11,7 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
+ //   signup - email, then name + password
+ //   code   - second step: the 6-digit authenticator code (or a backup code)
+ //   verify - email OTP after sign-up, with a resend button
+-// A text file dropped on the picture is handed to the app, which imports it as a new document once
++// A file dropped on the picture is handed to the app, which imports it as a new document once
+ // the person is signed in (onLogin(token, file)).
+ export default function Login({ onLogin, verificationToken, onVerificationDone }) {
+   const [mode, setMode] = useState(verificationToken ? 'legacy' : 'login');
+@@ -163,10 +164,10 @@ export default function Login({ onLogin, verificationToken, onVerificationDone }
+             <button type="button" className="demo-dropzone" onClick={() => fileInputRef.current?.click()}>
+               <span className="drop-icon"><Download size={19} /></span>
+               <b>{dropped ? dropped.name : 'Drop a document here'}</b>
+-              <small>{dropped ? 'Sign in and it opens as a new document' : 'or click to choose a text file (.txt, .md)'}</small>
++              <small>{dropped ? 'Sign in and it opens as a new document' : 'or click to choose a PDF, text file, Word document or image'}</small>
+               <span className="dropzone-underline" />
+             </button>
+-            <input ref={fileInputRef} type="file" accept=".txt,.md,.markdown,text/plain,text/markdown" className="hidden-file-input" onChange={(e) => acceptFile(e.target.files?.[0])} />
++            <input ref={fileInputRef} type="file" accept={IMPORT_ACCEPT} className="hidden-file-input" onChange={(e) => acceptFile(e.target.files?.[0])} />
+             <div className="live-chip"><span /> 3 people editing <div className="mini-avatars"><i>SV</i><i>MC</i><i>JL</i></div></div>
+           </div>
+         </section>
+diff --git a/frontend/src/components/PageSetupModal.jsx b/frontend/src/components/PageSetupModal.jsx
+index 1bf39d9..3639890 100644
+--- a/frontend/src/components/PageSetupModal.jsx
++++ b/frontend/src/components/PageSetupModal.jsx
+@@ -1,8 +1,9 @@
+ import { useState } from 'react';
+ import { STYLE_ALIGNS, STYLE_LIMIT, STYLE_SIZES, newStyleId, normalizeStyles } from '../rich/pageSetup.js';
+-import { BODY_LINES, BODY_SIZES, PAGE_COLORS, SIZES, STYLE_PRESETS, normalizeSetup } from '../rich/pageSetup.js';
++import { BODY_LINES, BODY_SIZES, MARGIN_PRESETS, PAGE_COLORS, SIZES, STYLE_PRESETS, normalizeSetup, pageSizeLabel } from '../rich/pageSetup.js';
+ import { FONTS } from '../editing/viewPrefs.js';
+ import Modal from './Modal.jsx';
++import '../rich/paperSize.css';
+ 
+ const MM = ['top', 'right', 'bottom', 'left'];
+ 
+@@ -31,9 +32,9 @@ export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
+       <form className="stack" onSubmit={(e) => { e.preventDefault(); onApply(normalizeSetup(s)); }}>
+         <fieldset className="plain" {...fieldset}>
+           <div className="ps-row">
+-            <label>Paper
++            <label>Paper size
+               <select className="tool-select" value={s.size} onChange={(e) => set({ size: e.target.value })}>
+-                {Object.entries(SIZES).map(([id, z]) => <option key={id} value={id}>{z.label} ({z.w} × {z.h} mm)</option>)}
++                {Object.entries(SIZES).map(([id, z]) => <option key={id} value={id}>{pageSizeLabel(z)}</option>)}
+               </select>
+             </label>
+             <label>Orientation
+diff --git a/frontend/src/components/guestWorkspace.css b/frontend/src/components/guestWorkspace.css
+new file mode 100644
+index 0000000..d746726
+--- /dev/null
++++ b/frontend/src/components/guestWorkspace.css
+@@ -0,0 +1,19 @@
++.codocs-guest .main-area { min-width: 0; width: 100%; }
++.codocs-guest .topbar { flex-wrap: wrap; height: auto; min-height: 56px; padding-block: 8px; gap: 8px; }
++.codocs-guest-actions, .codocs-guest-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
++.codocs-guest-toolbar { padding: 10px 16px; border-bottom: 1px solid var(--line); color: var(--text2); font-size: 13px; }
++.codocs-guest-toolbar input { flex: 1 1 150px; min-width: 0; max-width: 320px; }
++.codocs-guest-toolbar select, .codocs-paper-size { color: var(--text); background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 5px; }
++.codocs-import { display: inline-flex; align-items: center; gap: 6px; }
++.codocs-draft-card { min-height: 72px; padding: 12px; overflow-wrap: anywhere; }
++.codocs-drop-overlay { position: fixed; inset: 10px; z-index: 120; display: grid; place-items: center; pointer-events: none; border: 2px dashed var(--accent); border-radius: 14px; background: rgba(25, 22, 53, .55); }
++.codocs-drop-overlay div { max-width: 90%; border-radius: 12px; background: #1f1b30; color: #fff; padding: 16px; }
++.codocs-transfer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 20px; color: var(--text); background: var(--panel); }
++.codocs-back-guest { position: fixed; z-index: 20; top: 16px; right: 18px; }
++.codocs-paper-size { float: right; margin-left: 8px; }
++@media (max-width: 650px) {
++  .codocs-import { font-size: 10px; white-space: nowrap; padding-inline: 6px; }
++  .codocs-back-guest { position: absolute; top: 8px; right: 8px; font-size: 10px; }
++}
++.codocs-guest-format { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; color: #333; }
++.codocs-guest-format button, .codocs-guest-format select { color: #222; background: #f5f5fc; border: 1px solid #c6c6d8; border-radius: 6px; padding: 5px; }
+diff --git a/frontend/src/docs/guestDrafts.js b/frontend/src/docs/guestDrafts.js
+new file mode 100644
+index 0000000..c364931
+--- /dev/null
++++ b/frontend/src/docs/guestDrafts.js
+@@ -0,0 +1,27 @@
++const PREFIX = 'codocs.guest.v1:';
++export const DOCUMENT_LIMIT = 900_000;
++
++export function readDrafts(storage) {
++  const drafts = [];
++  try {
++    const local = storage ?? window.localStorage;
++    for (let i = 0; i < local.length; i++) {
++      const key = local.key(i);
++      if (!key?.startsWith(PREFIX)) continue;
++      try {
++        const draft = JSON.parse(local.getItem(key));
++        if (draft && draft.id === key.slice(PREFIX.length) && typeof draft.title === 'string' && typeof draft.html === 'string') drafts.push(draft);
++      } catch { /* a corrupt entry must not hide the other drafts */ }
++    }
++    return drafts.sort((a, b) => b.updatedAt - a.updatedAt);
++  } catch { return []; }
++}
++
++export function writeDraft(draft, storage) {
++  try {
++    (storage ?? window.localStorage).setItem(PREFIX + draft.id, JSON.stringify(draft));
++    return true;
++  } catch { return false; }
++}
++
++export const draftTitle = (value) => String(value ?? '').trim().slice(0, 200) || 'Untitled document';
+diff --git a/frontend/src/docs/importFile.js b/frontend/src/docs/importFile.js
+new file mode 100644
+index 0000000..cdc5c84
+--- /dev/null
++++ b/frontend/src/docs/importFile.js
+@@ -0,0 +1,212 @@
++// Local file import. We emit plaintext or an explicitly allowed raster image, never source HTML.
++export const IMPORT_ACCEPT = '.txt,.md,.markdown,.pdf,.docx,.png,.jpg,.jpeg,.gif,.webp';
++const MAX_SOURCE = 15_000_000;
++const MAX_IMAGE = 650_000;
++const MAX_TEXT = 180_000;
++const MAX_PAGES = 120;
++const MAX_PIXELS = 24_000_000;
++const WORD = new Set([
++  'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
++  'http://purl.oclc.org/ooxml/wordprocessingml/main',
++]);
++const IMAGE_EXT = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp' };
++
++const ascii = (a, n, s) => [...s].every((c, i) => a[n + i] === c.charCodeAt(0));
++const le = (a, n, count) => {
++  let v = 0;
++  for (let i = count - 1; i >= 0; i--) v = v * 256 + a[n + i];
++  return v;
++};
++const be16 = (a, n) => a[n] * 256 + a[n + 1];
++const be32 = (a, n) => be16(a, n) * 65536 + be16(a, n + 2);
++
++function rasterDimensions(a, format) {
++  if (format === 'png' && a.length >= 33 && a[0] === 0x89 && ascii(a, 1, 'PNG\r\n\x1a\n') &&
++      be32(a, 8) === 13 && ascii(a, 12, 'IHDR')) return [be32(a, 16), be32(a, 20)];
++  if (format === 'gif' && a.length >= 14 && (ascii(a, 0, 'GIF87a') || ascii(a, 0, 'GIF89a'))) {
++    return [le(a, 6, 2), le(a, 8, 2)];
++  }
++  if (format === 'webp' && a.length >= 26 && ascii(a, 0, 'RIFF') && ascii(a, 8, 'WEBP') &&
++      le(a, 4, 4) + 8 <= a.length) {
++    if (a.length >= 30 && ascii(a, 12, 'VP8X')) return [le(a, 24, 3) + 1, le(a, 27, 3) + 1];
++    if (a.length >= 30 && ascii(a, 12, 'VP8 ') && a[23] === 0x9d && a[24] === 1 && a[25] === 0x2a) {
++      return [le(a, 26, 2) & 0x3fff, le(a, 28, 2) & 0x3fff];
++    }
++    if (ascii(a, 12, 'VP8L') && a[20] === 0x2f) {
++      return [(le(a, 21, 2) & 0x3fff) + 1, ((le(a, 22, 3) >> 6) & 0x3fff) + 1];
++    }
++  }
++  if (format === 'jpeg' && a[0] === 0xff && a[1] === 0xd8) {
++    let i = 2;
++    while (i + 7 < a.length && a[i++] === 0xff) {
++      while (a[i] === 0xff) i++;
++      const tag = a[i++];
++      if (tag === 0xda || tag === 0xd9) break;
++      const length = be16(a, i);
++      if (!(length >= 2) || i + length > a.length) break;
++      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(tag) && length >= 8) {
++        return [be16(a, i + 5), be16(a, i + 3)];
++      }
++      i += length;
++    }
++  }
++  return null;
++}
++
++const normalize = (s) => s.replace(/\r\n?/g, '\n').replace(/\f/g, '\n').replace(/^\uFEFF/, '');
++function boundedText(text) {
++  const normalized = normalize(text);
++  if (!normalized.trim()) throw new Error('This file has no editable text.');
++  if (/[\x00-\x08\x0b\x0e-\x1f\x7f]/.test(normalized)) throw new Error('This file contains unsupported control characters.');
++  if (normalized.length > MAX_TEXT) throw new Error('Import is limited to 180,000 text characters.');
++  return normalized;
++}
++
++function imageDataUrl(a, format) {
++  const dimensions = rasterDimensions(a, format);
++  if (!dimensions || dimensions.some((v) => !Number.isSafeInteger(v) || v < 1 || v > 16384)) {
++    throw new Error('The image does not match its extension or cannot be opened.');
++  }
++  if (dimensions[0] * dimensions[1] > MAX_PIXELS) throw new Error('Choose an image under 24 megapixels.');
++  let raw = '';
++  for (let i = 0; i < a.length; i += 8192) raw += String.fromCharCode(...a.subarray(i, i + 8192));
++  return `data:image/${format};base64,${btoa(raw)}`;
++}
++
++async function loadPdf() {
++  const pdfjs = await import('pdfjs-dist');
++  // Use the bundled, same-origin worker rather than fetching a CDN script or uploading any file.
++  const { default: workerSrc } = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
++  pdfjs.GlobalWorkerOptions.workerSrc = workerSrc;
++  return pdfjs;
++}
++
++async function pdfText(data, load = loadPdf) {
++  const pdfjs = await load();
++  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false });
++  try {
++    const document = await task.promise;
++    if (document.numPages > MAX_PAGES) throw new Error(`Import is limited to ${MAX_PAGES} PDF pages.`);
++    let text = '';
++    for (let i = 1; i <= document.numPages; i++) {
++      const page = await document.getPage(i);
++      const { items } = await page.getTextContent();
++      let prev = null;
++      for (const item of items) {
++        if (typeof item.str !== 'string') continue;
++        if (prev && prev.transform && item.transform && prev.dir !== 'rtl' && item.dir !== 'rtl' &&
++            prev.str && item.str && !/\s$/.test(prev.str) && !/^\s/.test(item.str)) {
++          const gap = item.transform[4] - (prev.transform[4] + prev.width);
++          if (gap > Math.max(1, (item.height || 0) * 0.15)) text += ' ';
++        }
++        text += item.str;
++        if (item.hasEOL) text += '\n';
++        if (text.length > MAX_TEXT) throw new Error('Import is limited to 180,000 text characters.');
++        prev = item.hasEOL ? null : item;
++      }
++      page.cleanup();
++      if (i < document.numPages) text += '\n\n';
++    }
++    if (!text.trim()) throw new Error('No selectable text found. Scanned PDFs need OCR before import.');
++    return text;
++  } catch (error) {
++    if (error?.name === 'PasswordException') throw new Error('Unlock this PDF before importing it.');
++    if (error?.name === 'InvalidPDFException' || error?.name === 'MissingPDFException') {
++      throw new Error('This PDF is damaged or cannot be opened.');
++    }
++    throw error;
++  } finally {
++    await task.destroy().catch(() => {});
++  }
++}
++
++async function wordText(data) {
++  if (!ascii(data, 0, 'PK\x03\x04')) throw new Error('This is not a valid DOCX file.');
++  const { unzipSync } = await import('fflate');
++  let oversized = false;
++  const path = 'word/document.xml';
++  let entries;
++  try {
++    entries = unzipSync(data, { filter(file) {
++      if (file.name !== path) return false;
++      oversized = file.originalSize > 2_000_000;
++      return !oversized;
++    } });
++  } catch {
++    throw new Error('This DOCX is damaged or cannot be opened.');
++  }
++  if (oversized) throw new Error('This DOCX has too much document markup to import.');
++  if (!entries[path]) throw new Error('This DOCX has no document body.');
++  if (entries[path].length > 2_000_000) throw new Error('This DOCX has too much document markup to import.');
++  const xml = new TextDecoder('utf-8', { fatal: true }).decode(entries[path]);
++  if (/<!\s*(DOCTYPE|ENTITY)\b/i.test(xml)) throw new Error('This DOCX contains unsupported XML.');
++  const parsed = new DOMParser().parseFromString(xml, 'application/xml');
++  if (parsed.getElementsByTagName('parsererror').length) throw new Error('This DOCX contains invalid XML.');
++  const root = parsed.documentElement;
++  if (!WORD.has(root.namespaceURI) || root.localName !== 'document') throw new Error('This DOCX has no document body.');
++  const paragraphs = [...root.getElementsByTagNameNS(root.namespaceURI, 'p')];
++  const nearestParagraph = (element) => {
++    let p = element.parentElement;
++    while (p && (p.namespaceURI !== root.namespaceURI || p.localName !== 'p')) p = p.parentElement;
++    return p;
++  };
++  return paragraphs.map((p) => [...p.getElementsByTagNameNS(root.namespaceURI, '*')].filter((el) =>
++    ['t', 'tab', 'br', 'cr'].includes(el.localName) && nearestParagraph(el) === p
++  ).map((el) => el.localName === 't' ? el.textContent : el.localName === 'tab' ? '\t' : '\n').join('')).join('\n');
++}
++
++export async function readImportFile(file, { pdfLoader } = {}) {
++  const name = file?.name || '';
++  const ext = name.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
++  const image = Object.hasOwn(IMAGE_EXT, ext) ? IMAGE_EXT[ext] : null;
++  if (!image && !['txt', 'md', 'markdown', 'pdf', 'docx'].includes(ext)) {
++    throw new Error('Choose a PDF, TXT, Markdown, DOCX, PNG, JPG, GIF or WebP file.');
++  }
++  if (file.size > (image ? MAX_IMAGE : MAX_SOURCE)) {
++    throw new Error(image ? 'Choose an image under 650 KB.' : 'Choose a document under 15 MB.');
++  }
++  const title = name.slice(0, name.length - ext.length - 1).replace(/[\x00-\x1f\x7f]/g, ' ').trim().slice(0, 200)
++    || 'Imported document';
++  const data = new Uint8Array(await file.arrayBuffer());
++  if (image) {
++    const src = imageDataUrl(data, image);
++    if (typeof globalThis.Image === 'function') {
++      const decoded = new Image();
++      decoded.src = src;
++      try { await decoded.decode(); } catch { throw new Error('This image is damaged or cannot be opened.'); }
++    }
++    return { title, kind: 'image', src, alt: title };
++  }
++  let text;
++  if (ext === 'pdf') {
++    if (!ascii(data, 0, '%PDF-')) throw new Error('This is not a valid PDF file.');
++    text = await pdfText(data, pdfLoader);
++  } else if (ext === 'docx') {
++    text = await wordText(data);
++  } else {
++    try {
++      const encoding = data[0] === 0xff && data[1] === 0xfe ? 'utf-16le' :
++        data[0] === 0xfe && data[1] === 0xff ? 'utf-16be' : 'utf-8';
++      text = new TextDecoder(encoding, { fatal: true }).decode(data);
++    } catch {
++      throw new Error('Save this text file as UTF-8 or UTF-16 and try again.');
++    }
++  }
++  return { title, kind: 'text', text: boundedText(text) };
++}
++
++const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
++
++// Preserve line breaks and make the existing Tiptap input recognize text as a document fragment.
++export function importToHtml(result) {
++  if (result.kind === 'image') {
++    if (!/^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(result.src)) {
++      throw new Error('Invalid imported image.');
++    }
++    return `<p></p><img src="${result.src}" alt="${escapeHtml(result.alt || '')}"><p></p>`;
++  }
++  // Newlines become lightweight hard breaks instead of emitting a new node wrapper on every line.
++  const html = `<p>${escapeHtml(result.text).replace(/\n/g, '<br>')}</p>`;
++  if (html.length > 900_000) throw new Error('This file contains too much text for one document.');
++  return html;
++}
+diff --git a/frontend/src/docs/importFile.test.mjs b/frontend/src/docs/importFile.test.mjs
+new file mode 100644
+index 0000000..8adb949
+--- /dev/null
++++ b/frontend/src/docs/importFile.test.mjs
+@@ -0,0 +1,56 @@
++import assert from 'node:assert/strict';
++import path from 'node:path';
++import { readImportFile, importToHtml } from './importFile.js';
++
++const asFile = (name, data) => new File([data], name);
++const fromBase64 = (s) => Buffer.from(s, 'base64');
++const txt = await readImportFile(asFile('Lesson.TXT', '<script>unsafe</script>\r\n& okay'));
++assert.deepEqual(txt, { title: 'Lesson', kind: 'text', text: '<script>unsafe</script>\n& okay' });
++assert.equal(importToHtml(txt), '<p>&lt;script&gt;unsafe&lt;/script&gt;<br>&amp; okay</p>');
++assert.equal((await readImportFile(asFile('literal.markdown', '# Markdown'))).text, '# Markdown');
++assert.equal((await readImportFile(asFile('bom.txt', Uint8Array.from([255, 254, 97, 0])))).text, 'a');
++await assert.rejects(readImportFile(asFile('raw.txt', Uint8Array.from([0, 2, 3]))), /unsupported control/i);
++await assert.rejects(readImportFile(asFile('wrong.txt', Uint8Array.from([255]))), /save this text/i);
++await assert.rejects(readImportFile(asFile('big.txt', 'a'.repeat(180001))), /180,000/);
++await assert.rejects(readImportFile(asFile('blank.txt', '  \n')), /no editable text/i);
++await assert.rejects(readImportFile(asFile('a.svg', '<svg/>')), /choose a pdf/i);
++await assert.rejects(readImportFile(asFile('wrong.pdf', 'not pdf')), /not a valid pdf/i);
++await assert.rejects(readImportFile(asFile('wrong.docx', 'not docx')), /not a valid docx/i);
++await assert.rejects(readImportFile(asFile('evil.png', '<svg onload="bad()"/>')), /image does not match/i);
++await assert.rejects(readImportFile(asFile('big.png', new Uint8Array(650001))), /650 KB/);
++const pngBytes = fromBase64('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/d0AAAAASUVORK5CYII=');
++const png = await readImportFile(asFile('photo".png', pngBytes));
++assert.equal(png.kind, 'image');
++assert.match(importToHtml(png), /<img src="data:image\/png;base64,[^"]+" alt="photo&quot;">/);
++assert.throws(() => importToHtml({ kind: 'image', src: 'javascript:evil()' }), /Invalid imported image/);
++const largeDimensions = Buffer.from(pngBytes);
++largeDimensions.writeUInt32BE(16000, 16);
++largeDimensions.writeUInt32BE(10000, 20);
++await assert.rejects(readImportFile(asFile('big.png', largeDimensions)), /24 megapixels/);
++
++// A small real PDF fixture generated in memory; offsets are ASCII byte offsets.
++function makePdf(contents = 'BT /F1 12 Tf 72 700 Td (Editable CoDocs text.) Tj ET') {
++  const objects = [
++    '<< /Type /Catalog /Pages 2 0 R >>',
++    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
++    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
++    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
++    `<< /Length ${contents.length} >>\nstream\n${contents}\nendstream`,
++  ];
++  let pdf = '%PDF-1.4\n';
++  const offsets = objects.map((body, i) => {
++    const offset = pdf.length;
++    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
++    return offset;
++  });
++  return pdf + `xref\n0 6\n0000000000 65535 f \n${offsets.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
++}
++const pdfLoader = async () => {
++  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
++  const standardFontDataUrl = path.resolve(import.meta.dirname, '../../node_modules/pdfjs-dist/standard_fonts') + '/';
++  return { getDocument: (options) => getDocument({ ...options, standardFontDataUrl }) };
++};
++const pdf = await readImportFile(asFile('Fixture.pdf', makePdf()), { pdfLoader });
++assert.deepEqual(pdf, { title: 'Fixture', kind: 'text', text: 'Editable CoDocs text.' });
++await assert.rejects(readImportFile(asFile('blank.pdf', makePdf('')), { pdfLoader }), /no selectable text/i);
++console.log('File import safety and PDF extraction checks passed.');
+diff --git a/frontend/src/rich/pageSetup.js b/frontend/src/rich/pageSetup.js
+index b6322d2..0b55267 100644
+--- a/frontend/src/rich/pageSetup.js
++++ b/frontend/src/rich/pageSetup.js
+@@ -14,8 +14,14 @@ export const SIZES = {
+   a3: { label: 'A3', w: 297, h: 420 },
+   letter: { label: 'Letter', w: 215.9, h: 279.4 },
+   legal: { label: 'Legal', w: 215.9, h: 355.6 },
++  b5: { label: 'B5 (ISO)', w: 176, h: 250 },
++  executive: { label: 'Executive', w: 184.15, h: 266.7 },
++  tabloid: { label: 'Tabloid', w: 279.4, h: 431.8 },
+ };
+ 
++const sizeOrDefault = (id) => Object.hasOwn(SIZES, id) ? SIZES[id] : SIZES.a4;
++export const pageSizeLabel = ({ label, w, h }) => `${label} (${w} × ${h} mm)`;
++
+ export const MARGIN_PRESETS = {
+   normal: { top: 25, right: 25, bottom: 25, left: 25 },
+   narrow: { top: 13, right: 13, bottom: 13, left: 13 },
+@@ -85,7 +91,7 @@ const num = (v, min, max, fallback) => {
+ const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max);
+ 
+ export function pageDims(s) {
+-  const size = SIZES[s.size] || SIZES.a4;
++  const size = sizeOrDefault(s.size);
+   return s.orientation === 'landscape' ? { w: size.h, h: size.w } : { w: size.w, h: size.h };
+ }
+ 
+@@ -222,7 +228,7 @@ export function sectionsCss(setup, sections) {
+     const cols = sec.columns || s.columns;
+     css += cols > 1 ? `.doc-section.s${i}{column-count:${cols};column-gap:${s.columnGap}mm}` : `.doc-section.s${i}{column-count:1}`;
+     if (i > 0 && (sec.orientation || sec.margins)) {
+-      const size = SIZES[s.size] || SIZES.a4;
++      const size = sizeOrDefault(s.size);
+       const landscape = (sec.orientation || s.orientation) === 'landscape';
+       const m = sec.margins ? MARGIN_PRESETS[sec.margins] : s.margins;
+       css += `@page p${i}{size:${landscape ? size.h : size.w}mm ${landscape ? size.w : size.h}mm;margin:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm}.doc-section.s${i}{page:p${i}}`;
+@@ -236,7 +242,7 @@ export function normalizeSetup(raw) {
+   const r = raw && typeof raw === 'object' ? raw : {};
+   const m = r.margins && typeof r.margins === 'object' ? r.margins : {};
+   const s = {
+-    size: SIZES[r.size] ? r.size : DEFAULT_SETUP.size,
++    size: Object.hasOwn(SIZES, r.size) ? r.size : DEFAULT_SETUP.size,
+     orientation: r.orientation === 'landscape' ? 'landscape' : 'portrait',
+     margins: {
+       top: num(m.top, 0, 60, 25),
+@@ -273,22 +279,28 @@ export function normalizeSetup(raw) {
+ /** CSS variables for the page on screen. */
+ export function paperStyle(setup, zoom = 100) {
+   const s = normalizeSetup(setup);
+-  const { w } = pageDims(s);
++  const { w, h } = pageDims(s);
++  const zoomPercent = num(zoom, 25, 400, 100) || 100;
++  const scaledMm = (mm) => `${Math.round(mm * zoomPercent) / 100}mm`;
+   const look = {};
+   if (s.pageColor) look['--doc-page'] = s.pageColor;
+   if (s.bodyFont) look['--doc-font'] = FONTS.find((f) => f.id === s.bodyFont).css;
+-  if (s.bodySize) look['--doc-size'] = `${Math.round(s.bodySize * (Number(zoom) || 100)) / 100}px`;
++  if (s.bodySize) look['--doc-size'] = `${Math.round(s.bodySize * zoomPercent) / 100}px`;
+   if (s.bodyLine) look['--doc-lh'] = s.bodyLine;
+   if (s.bodyGap !== null) { look['--doc-gap'] = `${s.bodyGap}px`; look['--doc-gap-top'] = '0px'; }
+   return {
+     ...look,
+     '--paper-w': `${w}mm`,
+-    '--m-top': `${s.margins.top}mm`,
+-    '--m-right': `${s.margins.right}mm`,
+-    '--m-bottom': `${s.margins.bottom}mm`,
+-    '--m-left': `${s.margins.left}mm`,
++    '--paper-h': `${h}mm`,
++    '--paper-scaled-w': scaledMm(w),
++    '--paper-scaled-h': scaledMm(h),
++    '--paper-fit-h': `${Math.round(h / w * 100000) / 1000}cqw`,
++    '--m-top': scaledMm(s.margins.top),
++    '--m-right': scaledMm(s.margins.right),
++    '--m-bottom': scaledMm(s.margins.bottom),
++    '--m-left': scaledMm(s.margins.left),
+     '--cols': s.columns,
+-    '--col-gap': `${s.columnGap}mm`,
++    '--col-gap': scaledMm(s.columnGap),
+   };
+ }
+ 
+diff --git a/frontend/src/rich/pageSetup.test.mjs b/frontend/src/rich/pageSetup.test.mjs
+index feab3a8..17228d9 100644
+--- a/frontend/src/rich/pageSetup.test.mjs
++++ b/frontend/src/rich/pageSetup.test.mjs
+@@ -1,5 +1,5 @@
+ import assert from 'node:assert/strict';
+-import { DEFAULT_SETUP, STYLE_PRESETS, cleanSection, customStyleCss, normalizeStyles, sectionLabel, sectionsCss, splitSections, styleIdOf, cleanPageColor, normalizeSetup, pageDims, paperStyle, previewBand, printCss, splitBand } from './pageSetup.js';
++import { DEFAULT_SETUP, SIZES, STYLE_PRESETS, cleanSection, customStyleCss, normalizeStyles, sectionLabel, sectionsCss, splitSections, styleIdOf, cleanPageColor, normalizeSetup, pageDims, pageSizeLabel, paperStyle, previewBand, printCss, splitBand } from './pageSetup.js';
+ 
+ // Normalising: junk in, valid setup out
+ assert.deepEqual(normalizeSetup(undefined), DEFAULT_SETUP);
+@@ -17,6 +17,15 @@ assert.deepEqual(pageDims(normalizeSetup({ size: 'letter' })), { w: 215.9, h: 27
+ assert.deepEqual(pageDims(normalizeSetup({ size: 'a4', orientation: 'landscape' })), { w: 297, h: 210 });
+ assert.equal(paperStyle({ size: 'a4', orientation: 'landscape' })['--paper-w'], '297mm');
+ assert.equal(paperStyle({ columns: 2 })['--cols'], 2);
++assert.equal(normalizeSetup({ size: 'constructor' }).size, 'a4');
++assert.equal(pageSizeLabel(SIZES.a4), 'A4 (210 × 297 mm)');
++assert.equal(paperStyle({ size: 'a4' })['--paper-h'], '297mm');
++assert.equal(paperStyle({ size: 'a4', orientation: 'landscape' })['--paper-fit-h'], '70.707cqw');
++assert.equal(paperStyle({ size: 'a4' }, 150)['--paper-scaled-w'], '315mm');
++assert.equal(paperStyle({ size: 'a4' }, 150)['--paper-scaled-h'], '445.5mm');
++assert.equal(paperStyle({ size: 'a4' }, 150)['--m-left'], '37.5mm');
++assert.deepEqual(pageDims(normalizeSetup({ size: 'tabloid', orientation: 'landscape' })), { w: 431.8, h: 279.4 });
++
+ 
+ // Header / footer parts
+ assert.deepEqual(splitBand('Hello'), { left: '', center: 'Hello', right: '' });
+diff --git a/frontend/src/rich/paperSize.css b/frontend/src/rich/paperSize.css
+new file mode 100644
+index 0000000..40b9989
+--- /dev/null
++++ b/frontend/src/rich/paperSize.css
+@@ -0,0 +1,28 @@
++/* Physical page proportions, fitted to the writing viewport when it is narrow.
++   Long documents still scroll continuously; printing handles the page breaks. */
++.paper-scroll.rich-scroll {
++  container-type: inline-size;
++  padding-bottom: 68px;
++}
++
++.paper.text-paper.rich-paper.sized {
++  --screen-paper-width: var(--paper-scaled-w, var(--paper-w, 210mm));
++  --screen-paper-height: var(--paper-scaled-h, var(--paper-h, 297mm));
++  width: min(100%, var(--screen-paper-width));
++  max-width: none;
++  min-height: var(--screen-paper-height);
++  min-height: min(var(--screen-paper-height), var(--paper-fit-h, 141.429cqw));
++  flex: none;
++  box-sizing: border-box;
++}
++
++.paper.text-paper.rich-paper.sized .rich-content {
++  min-height: clamp(96px, 25cqw, 240px);
++}
++
++@media (max-width: 760px) {
++  .paper.text-paper.rich-paper.sized {
++    padding: min(20px, var(--m-top, 20px)) min(16px, var(--m-right, 16px))
++      min(36px, var(--m-bottom, 36px)) min(16px, var(--m-left, 16px));
++  }
++}

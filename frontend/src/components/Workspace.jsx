@@ -506,6 +506,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
         <span><ShieldCheck size={14} /> Changes are saved to your account as you type</span>
         <span>{source ? `${source.length} in ${inTrash ? 'trash' : 'your library'}` : ''}</span>
       </div>
+      
     </div>
   );
 }
