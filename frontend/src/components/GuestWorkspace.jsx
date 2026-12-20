@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import Editor from './Editor.jsx';
+import Editor from './OnDemandEditor.jsx';
 import Sidebar from './Sidebar.jsx';
 import Workspace from './Workspace.jsx';
 import WorkspaceTopbar from './WorkspaceTopbar.jsx';

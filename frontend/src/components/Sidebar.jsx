@@ -43,7 +43,7 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
     <aside className={`left-sidebar ${collapsed ? 'collapsed' : ''}`} aria-label="Workspace navigation">
       <div className="brand-row">
         <div className="brand-icon"><BookOpen size={20} /></div>
-        {!collapsed && <div className="brand-copy"><b>collab<span>.</span></b><small>WORKSPACE</small></div>}
+        {!collapsed && <div className="brand-copy"><b>CoDocs</b><small>WORKSPACE</small></div>}
         {!narrow && <button type="button" className="bare-icon side-collapse" title={collapsed ? 'Expand sidebar (Alt+Shift+O)' : 'Collapse sidebar (Alt+Shift+O)'} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={onToggle}>
           {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
         </button>}
@@ -77,7 +77,8 @@ export default function Sidebar({ view, inEditor, onView, onNew, onHelp, me, onL
           {[...MAIN, ['new', 'New document', Plus], ...MORE, ['trash', 'Trash', Trash2], ['help', 'Help & shortcuts', CircleHelp]].map(([id, label, Icon]) => (
             <button
               key={id} type="button" title={label} aria-label={label}
-              className={isActive(id) ? 'active' : ''}
+              aria-current={isActive(id) ? 'page' : undefined}
+              className={id === 'new' ? 'quick-new' : isActive(id) ? 'active' : ''}
               onClick={() => (id === 'new' ? onNew() : id === 'help' ? onHelp() : pick(id))}
             >
               <Icon size={18} />

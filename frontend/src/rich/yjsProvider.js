@@ -76,12 +76,23 @@ export class YjsProvider {
       if (this._open() && this.synced) this._queueUpdate(update);
       else { this.pending = true; this._checkBusy(); } // sent in full after the next SYNCED
     };
+    this._presenceSession = 0;
+    const peerSessions = new Map();
     this._onAwareness = ({ added, updated, removed }, origin) => {
       if (origin === this) {
-        // Someone new appeared: tell them I am here (the relay does not remember awareness).
-        if (added.length && this.awareness.getLocalState() && this._open()) {
-          this._send(frame(AWARENESS, encodeAwarenessUpdate(this.awareness, [this.doc.clientID])));
+        // A quick reconnect can look like an update instead of a new peer.
+        // Reply once per connection, with a fresh awareness clock so the
+        // reconnecting client accepts even a stationary cursor.
+        for (const id of removed) peerSessions.delete(id);
+        let reply = false;
+        for (const id of [...added, ...updated]) {
+          if (id === this.doc.clientID) continue;
+          const session = this.awareness.getStates().get(id)?.presenceSession;
+          if (!peerSessions.has(id) || peerSessions.get(id) !== session) reply = true;
+          peerSessions.set(id, session);
         }
+        const local = this.awareness.getLocalState();
+        if (reply && local && this._open()) this.awareness.setLocalState(local);
         return;
       }
       if (this._open()) this._send(frame(AWARENESS, encodeAwarenessUpdate(this.awareness, [...added, ...updated, ...removed])));
@@ -294,9 +305,13 @@ export class YjsProvider {
     } else if (tag === SYNCED) {
       this.synced = true;
       this._setStatus('online');
-      this.awareness.setLocalStateField('canEdit', this.canEdit);
+      // setLocalState emits the update that announces this connection.
+      this.awareness.setLocalState({
+        ...this.awareness.getLocalState(),
+        canEdit: this.canEdit,
+        presenceSession: ++this._presenceSession,
+      });
       if (this.canEdit && (this.pending || this.localOnly)) this._sendFullState();
-      this._send(frame(AWARENESS, encodeAwarenessUpdate(this.awareness, [this.doc.clientID])));
       this._emit('synced');
     } else if (tag === ACK && u8.length >= 9) {
       this.unacked = Math.max(0, this.unacked - 1);

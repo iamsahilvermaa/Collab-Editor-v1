@@ -494,6 +494,218 @@ input,select,textarea{font:inherit}
 
 .login-account-links{display:flex;justify-content:center;align-items:center;gap:9px;flex-wrap:wrap;margin-top:6px;color:#aeb3ff}.login-account-links .login-link{margin-top:4px}
 
+/* CoDocs navigation and document dashboard */
+.app .left-sidebar, .app .workspace-page {
+  --surface: #181a25;
+  --selected: #35305c;
+  --highlight: #d1c9ff;
+  --secondary: #b1b7cf;
+  --edge: #313546;
+  --hover: #262939;
+  --focus: #b0a0ff;
+  --card-shadow: 0 5px 16px #0002;
+}
+.app.light .left-sidebar, .app.light .workspace-page {
+  --surface: #fff;
+  --selected: #eae5ff;
+  --highlight: #4d32ba;
+  --secondary: #575e74;
+  --edge: #dfe1ec;
+  --hover: #f1f2fa;
+  --focus: #6946cd;
+  --card-shadow: 0 4px 14px #30386b0a;
+}
+.app .left-sidebar {
+  background: #11131d;
+  opacity: 1;
+  backdrop-filter: none;
+  border-color: var(--edge);
+  box-shadow: 3px 0 18px #1011280a;
+  height: 100dvh;
+  min-height: 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+.app.light .left-sidebar { background: #fff; }
+.left-sidebar > * { flex-shrink: 0; }
+.left-sidebar .brand-copy b { font-size: 20px; letter-spacing: -.8px; }
+.left-sidebar .brand-copy small, .left-sidebar .side-label {
+  color: var(--secondary);
+  font-size: 10px;
+  letter-spacing: 1.25px;
+}
+.left-sidebar .side-nav-item, .left-sidebar .collapsed-nav button {
+  min-height: 40px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text);
+  border-radius: 10px;
+}
+.left-sidebar .side-nav-item svg, .left-sidebar .collapsed-nav button svg {
+  width: 18px;
+  height: 18px;
+  color: var(--secondary);
+}
+.left-sidebar :is(.side-nav-item,.collapsed-nav button,.profile-row):hover {
+  background: var(--hover);
+}
+.left-sidebar :is(.side-nav-item,.collapsed-nav button).active {
+  background: var(--selected);
+  color: var(--highlight);
+  font-weight: 700;
+  box-shadow: inset 3px 0 var(--focus);
+}
+.left-sidebar .active svg, .left-sidebar .quick-new svg { color: inherit; }
+.left-sidebar .sidebar-bottom { padding-top: 18px; }
+.left-sidebar .profile-row { padding: 12px 7px; border-radius: 9px; }
+.left-sidebar .profile-row b { font-size: 13px; }
+.left-sidebar .profile-row small { font-size: 11px; color: var(--secondary); }
+.left-sidebar .profile-row > span { min-width: 0; }
+.left-sidebar .profile-row :is(b,small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .left-sidebar .create-btn, .workspace-page .primary-btn, .app .left-sidebar .collapsed-nav .quick-new {
+  background: linear-gradient(115deg,#7149e5,#5035c7);
+  color: white;
+  min-height: 41px;
+  font-size: 13px;
+  border-radius: 10px;
+  box-shadow: 0 4px 10px #6446d42b;
+}
+.left-sidebar .create-btn { padding-inline: 10px; gap: 6px; white-space: nowrap; }
+.left-sidebar .create-btn span { color: #fff; }
+.app .left-sidebar button:focus-visible, .workspace-page button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.workspace-page .workspace-heading {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(18px,2vw,30px);
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  background: radial-gradient(ellipse at top right,#8c69ff2b,transparent 68%),var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.workspace-heading > div:first-child { min-width: 0; flex: 1 1 245px; }
+.workspace-heading .page-eyebrow { color: var(--highlight); font-size: 10px; }
+.workspace-page .workspace-heading h1 { font-size: clamp(24px,2.3vw,34px); line-height: 1.17; overflow-wrap: anywhere; }
+.workspace-page .workspace-heading p { color: var(--secondary); font-size: 14px; line-height: 1.5; }
+.workspace-page .workspace-toolbar, .workspace-page .toolbar-end, .workspace-page .bulk-toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.workspace-page .workspace-toolbar { margin-top: 22px; padding-bottom: 18px; }
+.workspace-page .doc-search {
+  height: 42px;
+  flex: 1 1 235px;
+  max-width: none;
+  min-width: 0;
+  border-radius: 11px;
+  padding-inline: 13px;
+  color: var(--secondary);
+  border-color: var(--edge);
+  background: var(--surface);
+}
+.workspace-page .doc-search input { font-size: 14px; }
+.workspace-page .doc-search input::placeholder { color: var(--secondary); opacity: 1; }
+.workspace-page .doc-search:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px #856aff30; }
+.workspace-page :is(.sort-btn,.view-toggle,.type-filter) {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--edge);
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.workspace-page :is(.view-toggle,.type-filter) button {
+  color: var(--secondary);
+  font-size: 12px;
+  min-height: 32px;
+  border-radius: 7px;
+}
+.workspace-page .view-toggle button { width: 33px; }
+.workspace-page :is(.sort-btn,.type-filter button,.view-toggle button):hover { background: var(--hover); }
+.workspace-page :is(.type-filter,.view-toggle) button.active {
+  background: var(--selected);
+  color: var(--highlight);
+  font-weight: 700;
+}
+.workspace-page :is(.docs-section-head,.workspace-footer,.doc-card-meta) { color: var(--secondary); font-size: 12px; }
+.workspace-page .docs-section-head { gap: 8px; flex-wrap: wrap; margin: 18px 0 14px; }
+.workspace-page .docs-section-head span:first-child { color: var(--text); font-weight: 650; }
+.workspace-page .document-grid {
+  grid-template-columns: repeat(auto-fill,minmax(min(100%,265px),1fr));
+  gap: 18px;
+}
+.workspace-page :is(.document-card,.new-document-card,.empty-docs) {
+  border-radius: 15px;
+  border-color: var(--edge);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.workspace-page .document-card:is(:focus-within,:hover,.selected), .workspace-page .new-document-card:hover {
+  border-color: var(--focus);
+  box-shadow: 0 7px 24px #5640ba1c;
+}
+.workspace-page .document-card.selected { background: var(--selected); }
+.workspace-page .document-card:has(.doc-popover) { z-index: 5; transform: none; }
+.document-grid .doc-thumbnail { height: 162px; border-radius: 10px; }
+.document-grid .thumb-paper { border-radius: 5px; padding: 14px; transition: transform .18s ease; }
+.document-grid .doc-open:hover .thumb-paper { transform: translateY(8px) rotate(0deg); }
+.document-grid .thumb-doc-title { font-size: 10px; }
+.document-grid .thumb-preview { font-size: 7px; }
+.workspace-page .doc-card-title b { font-size: 14px; line-height: 1.4; }
+.workspace-page .doc-card-meta { font-size: 11.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.workspace-page .doc-card-actions { opacity: 1; color: var(--secondary); }
+.workspace-page .doc-card-actions .bare-icon { color: var(--secondary); min-width: 30px; min-height: 30px; }
+.workspace-page .doc-card-actions .bare-icon:hover { color: var(--highlight); background: var(--selected); }
+.workspace-page .doc-card-actions .bare-icon.starred { color: #f7bb52; }
+.app.light .workspace-page .doc-card-actions .bare-icon.starred { color: #9b5900; }
+.workspace-page .doc-card-actions .bare-icon.danger { color: var(--danger); }
+.workspace-page .doc-popover { background: var(--surface); }
+.workspace-page .doc-popover button { font-size: 12px; min-height: 36px; }
+.workspace-page .new-document-card { border: 1px dashed var(--secondary); }
+.workspace-page .new-document-card b { font-size: 14px; }
+.workspace-page .new-document-card small { font-size: 12px; color: var(--secondary); }
+@media (max-width: 1300px) {
+  .left-sidebar .create-btn span { display: none; }
+}
+@media (max-width: 800px) {
+  .workspace-page .workspace-toolbar { flex-direction: column; align-items: stretch; }
+  .workspace-page .doc-search { flex: none; width: 100%; }
+  .workspace-page .toolbar-end { justify-content: flex-start; gap: 7px; }
+  .workspace-page .workspace-heading { align-items: flex-start; flex-direction: column; }
+  .workspace-heading > div:first-child { flex: none; width: 100%; }
+  .workspace-page .doc-search input { font-size: 16px; }
+  .workspace-page .list-card { flex-wrap: wrap; gap: 6px; }
+  .workspace-page .list-card .doc-open { flex-basis: 100%; }
+  .workspace-page .list-card .doc-card-actions { margin-left: auto; flex-wrap: wrap; }
+  .workspace-page .doc-card-actions .bare-icon { min-height: 36px; min-width: 34px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app .workspace-page, .workspace-page .document-card, .workspace-page .thumb-paper, .app .left-sidebar {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+  .document-grid .doc-open:hover .thumb-paper { transform: translateY(14px) rotate(-1deg); }
+}
+
+/* Selection stays separate from the document open target. */
+.workspace-page .document-grid .doc-select {
+  position: absolute; top: 18px; left: 18px; z-index: 1;
+  width: 19px; height: 19px; margin: 0; accent-color: #6742df;
+}
+.workspace-page .document-list .doc-select { width: 18px; height: 18px; margin: 0; }
+.workspace-page .doc-select:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.workspace-page .bulk-toolbar { font-size: 13px; background: var(--surface); }
+.workspace-page .select-shown { font-weight: 600; padding: 7px 10px; color: var(--highlight); background: var(--selected); border-radius: 7px; }
+@media (max-width: 800px) {
+  .workspace-page .list-card .doc-open { flex: 1 1 calc(100% - 28px); }
+  .workspace-page .list-card .doc-card-actions { flex-basis: 100%; }
+}
+
 /* Sharing dialog: keep the recipient field independent of the legacy full-width invite button. */
 .share-modal .invite-email-label{display:block;margin:0 0 6px;color:var(--text2);font-size:11px;font-weight:600}
 .share-modal .invite-email-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:8px}
@@ -504,3 +716,5 @@ input,select,textarea{font:inherit}
 .share-modal .invite-email-field:focus-within{border-color:var(--accent)}
 .share-modal .invite-email-controls .invite-send{margin:0;width:auto;white-space:nowrap;min-height:40px;align-self:stretch}
 @media(max-width:480px){.share-modal .invite-email-controls{grid-template-columns:minmax(0,1fr)}.share-modal .invite-email-controls .invite-send{width:100%}}
+
+.codocs-import-announcement{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

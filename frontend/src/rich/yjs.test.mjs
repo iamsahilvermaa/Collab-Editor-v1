@@ -97,6 +97,11 @@ a.doc.getText('t').insert(0, 'offline ');
 assert.equal(a.pending, true);
 await new Promise((r) => setTimeout(r, 1200)); await settle();
 assert.ok(a.synced, 'A reconnected');
+for (const peer of [b, c, v]) {
+  assert.equal(a.awareness.getStates().get(peer.doc.clientID)?.canEdit, peer.canEdit,
+    'a reconnect restores peer roles before any further typing');
+}
+assert.equal(ps.filter(p => p.isLeader()).length, 1, 'one writer immediately after reconnect');
 assert.ok(text(b).includes('offline '), 'offline edit reached B');
 assert.equal(text(a), text(b));
 

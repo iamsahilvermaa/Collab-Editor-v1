@@ -7,8 +7,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class HomeController {
 
   @GetMapping("/")
-  public String home()
-      {
-    return "redirect:/app/index.html";
-     }
+  public String home() {
+    return "forward:/index.html";
+  }
+
+  @GetMapping({"/app", "/app/"})
+  public String editor() {
+    return "forward:/app/index.html";
+  }
 }

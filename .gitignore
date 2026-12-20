@@ -21,3 +21,10 @@ dist/
 *.log
 
 
+
+.local/
+CoDocs-*/
+
+
+!backend/src/main/resources/static/codocs-site/
+!backend/src/main/resources/static/codocs-site/**

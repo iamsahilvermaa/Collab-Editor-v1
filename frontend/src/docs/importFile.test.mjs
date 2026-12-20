@@ -52,5 +52,45 @@ const pdfLoader = async () => {
 };
 const pdf = await readImportFile(asFile('Fixture.pdf', makePdf()), { pdfLoader });
 assert.deepEqual(pdf, { title: 'Fixture', kind: 'text', text: 'Editable CoDocs text.' });
-await assert.rejects(readImportFile(asFile('blank.pdf', makePdf('')), { pdfLoader }), /no selectable text/i);
-console.log('File import safety and PDF extraction checks passed.');
+await assert.rejects(readImportFile(asFile('blank.pdf', makePdf('')), { pdfLoader }), /no selectable or scanned text/i);
+const sample = asFile('Mixed.pdf', '%PDF-1.4');
+const mock = (pages) => async () => ({
+  OPS: { paintImageXObject: 85 },
+  getDocument: () => ({
+    promise: Promise.resolve({
+      numPages: pages.length,
+      getPage: async (i) => ({
+        getTextContent: async () => ({ items: pages[i - 1]?.text ? [{ str: pages[i - 1].text, hasEOL: false }] : [] }),
+        getOperatorList: async () => ({ fnArray: pages[i - 1]?.scan ? [85] : [] }),
+        cleanup() {},
+      }),
+    }),
+    destroy: async () => {},
+  }),
+});
+let loads = 0;
+let jobs = 0;
+let closes = 0;
+const progress = [];
+const ocrLoader = async () => {
+  loads++;
+  return { recognize: async () => ++jobs === 1 ? 'Scanned <page>' : '', close: async () => { closes++; } };
+};
+const mixed = await readImportFile(sample, {
+  pdfLoader: mock([{ text: 'Selectable' }, { scan: true }, { scan: true }, {}]),
+  onProgress: e => progress.push(e.page),
+  ocrLoader,
+});
+assert.equal(mixed.emptyScanPages, 1);
+assert.equal(mixed.text, 'Selectable\n\nScanned <page>\n\n\n\n');
+assert.match(importToHtml(mixed), /Scanned &lt;page&gt;/);
+assert.deepEqual(progress, [2, 3]);
+assert.equal(loads, 1);
+assert.equal(closes, 1);
+await assert.rejects(readImportFile(sample, {
+  pdfLoader: mock(Array.from({length: 13}, () => ({ scan: true }))),
+  ocrLoader,
+}), /12 scanned pages/);
+assert.equal(closes, 2);
+await assert.rejects(readImportFile(sample, { pdfLoader: mock([{ scan: true }]), ocrLoader: async () => { throw Error('load failed'); } }), /Could not read scanned page 1/);
+console.log('File import safety, text PDF extraction, and OCR fallback checks passed.');

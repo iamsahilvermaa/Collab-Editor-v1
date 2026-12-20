@@ -1,3 +1,4 @@
+import {mediaSource} from './media.js';
 // New building blocks for page layout: page / section breaks, footnotes and citations.
 // They are normal Tiptap nodes, so they are shared live through Yjs and survive in the HTML copy.
 import { Node } from '@tiptap/core';
@@ -236,4 +237,18 @@ export const Bookmark = Node.create({
   },
 });
 
-export const PAGE_EXTENSIONS = [PageBreak, Footnote, Endnote, Equation, Attachment, Citation, Bookmark];
+const Clip = Node.create({
+  name:'mediaClip', group:'block', atom:true, draggable:true,
+  addAttributes(){return {kind:{default:'video'},src:{default:''}}},
+  parseHTML(){return ['video','audio'].map(kind=>({tag:kind+'[src]',getAttrs:el=>{
+    const src=mediaSource(kind,el.getAttribute('src'));
+    return src?{kind,src}:false;
+  }}))},
+  renderHTML({node}){
+    const {kind,src}=node.attrs;
+    const safe=mediaSource(kind,src);
+    return safe?[kind,{src:safe,controls:'',preload:'none'}]:['p',{},'Media unavailable'];
+  }
+});
+
+export const PAGE_EXTENSIONS = [Clip, PageBreak, Footnote, Endnote, Equation, Attachment, Citation, Bookmark];

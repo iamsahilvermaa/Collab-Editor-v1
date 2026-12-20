@@ -4,6 +4,7 @@ const MAX_SOURCE = 15_000_000;
 const MAX_IMAGE = 650_000;
 const MAX_TEXT = 180_000;
 const MAX_PAGES = 120;
+const MAX_SCAN_PAGES = 12;
 const MAX_PIXELS = 24_000_000;
 const WORD = new Set([
   'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
@@ -81,34 +82,63 @@ async function loadPdf() {
   return pdfjs;
 }
 
-async function pdfText(data, load = loadPdf) {
+const loadOcr = async () => (await import('./scanOcr.js')).openScanReader();
+const scanOps = ['paintImageXObject', 'paintInlineImageXObject', 'paintImageXObjectRepeat',
+  'paintInlineImageXObjectGroup', 'paintImageMaskXObject', 'paintImageMaskXObjectGroup',
+  'paintImageMaskXObjectRepeat', 'paintSolidColorImageMask'];
+
+async function pdfText(data, { pdfLoader: load = loadPdf, ocrLoader = loadOcr, onProgress } = {}) {
   const pdfjs = await load();
   const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: false });
+  let reader;
+  let scanPages = 0;
+  let emptyScanPages = 0;
   try {
     const document = await task.promise;
     if (document.numPages > MAX_PAGES) throw new Error(`Import is limited to ${MAX_PAGES} PDF pages.`);
-    let text = '';
+    const imageOps = new Set(scanOps.map(name => pdfjs.OPS?.[name]).filter(Number.isInteger));
+    const pages = [];
+    let chars = 0;
     for (let i = 1; i <= document.numPages; i++) {
       const page = await document.getPage(i);
-      const { items } = await page.getTextContent();
-      let prev = null;
-      for (const item of items) {
-        if (typeof item.str !== 'string') continue;
-        if (prev && prev.transform && item.transform && prev.dir !== 'rtl' && item.dir !== 'rtl' &&
-            prev.str && item.str && !/\s$/.test(prev.str) && !/^\s/.test(item.str)) {
-          const gap = item.transform[4] - (prev.transform[4] + prev.width);
-          if (gap > Math.max(1, (item.height || 0) * 0.15)) text += ' ';
+      try {
+        const { items } = await page.getTextContent();
+        let prev = null;
+        let text = '';
+        for (const item of items) {
+          if (typeof item.str !== 'string') continue;
+          if (prev && prev.transform && item.transform && prev.dir !== 'rtl' && item.dir !== 'rtl' &&
+              prev.str && item.str && !/\s$/.test(prev.str) && !/^\s/.test(item.str)) {
+            const gap = item.transform[4] - (prev.transform[4] + prev.width);
+            if (gap > Math.max(1, (item.height || 0) * 0.15)) text += ' ';
+          }
+          text += item.str;
+          if (item.hasEOL) text += '\n';
+          if (text.length > MAX_TEXT) throw new Error('Import is limited to 180,000 text characters.');
+          prev = item.hasEOL ? null : item;
         }
-        text += item.str;
-        if (item.hasEOL) text += '\n';
-        if (text.length > MAX_TEXT) throw new Error('Import is limited to 180,000 text characters.');
-        prev = item.hasEOL ? null : item;
-      }
-      page.cleanup();
-      if (i < document.numPages) text += '\n\n';
+        if (!text.trim() && imageOps.size) {
+          const { fnArray } = await page.getOperatorList();
+          if (fnArray.some(op => imageOps.has(op))) {
+            if (++scanPages > MAX_SCAN_PAGES) throw new Error('OCR supports up to 12 scanned pages per file. Split the PDF and try again.');
+            onProgress?.({ kind: 'scan', page: i, pages: document.numPages });
+            try {
+              reader ??= await ocrLoader();
+              text = await reader.recognize(page);
+            } catch {
+              throw new Error(`Could not read scanned page ${i}. Try reopening CoDocs or use a clearer scan.`);
+            }
+            if (!text.trim()) emptyScanPages++;
+          }
+        }
+        pages.push(text);
+        chars += text.length + (i > 1 ? 2 : 0);
+        if (chars > MAX_TEXT) throw new Error('Import is limited to 180,000 text characters.');
+      } finally { page.cleanup(); }
     }
-    if (!text.trim()) throw new Error('No selectable text found. Scanned PDFs need OCR before import.');
-    return text;
+    const text = pages.join('\n\n');
+    if (!text.trim()) throw new Error(scanPages ? 'No readable text found in the scan. Try a clearer scan.' : 'No selectable or scanned text found in this PDF.');
+    return { text, emptyScanPages };
   } catch (error) {
     if (error?.name === 'PasswordException') throw new Error('Unlock this PDF before importing it.');
     if (error?.name === 'InvalidPDFException' || error?.name === 'MissingPDFException') {
@@ -116,7 +146,7 @@ async function pdfText(data, load = loadPdf) {
     }
     throw error;
   } finally {
-    await task.destroy().catch(() => {});
+    await Promise.allSettled([task.destroy(), reader?.close()]);
   }
 }
 
@@ -155,7 +185,7 @@ async function wordText(data) {
   ).map((el) => el.localName === 't' ? el.textContent : el.localName === 'tab' ? '\t' : '\n').join('')).join('\n');
 }
 
-export async function readImportFile(file, { pdfLoader } = {}) {
+export async function readImportFile(file, options = {}) {
   const name = file?.name || '';
   const ext = name.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase();
   const image = Object.hasOwn(IMAGE_EXT, ext) ? IMAGE_EXT[ext] : null;
@@ -178,9 +208,10 @@ export async function readImportFile(file, { pdfLoader } = {}) {
     return { title, kind: 'image', src, alt: title };
   }
   let text;
+  let emptyScanPages = 0;
   if (ext === 'pdf') {
     if (!ascii(data, 0, '%PDF-')) throw new Error('This is not a valid PDF file.');
-    text = await pdfText(data, pdfLoader);
+    ({ text, emptyScanPages } = await pdfText(data, options));
   } else if (ext === 'docx') {
     text = await wordText(data);
   } else {
@@ -192,7 +223,7 @@ export async function readImportFile(file, { pdfLoader } = {}) {
       throw new Error('Save this text file as UTF-8 or UTF-16 and try again.');
     }
   }
-  return { title, kind: 'text', text: boundedText(text) };
+  return { title, kind: 'text', text: boundedText(text), ...(emptyScanPages ? { emptyScanPages } : {}) };
 }
 
 const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

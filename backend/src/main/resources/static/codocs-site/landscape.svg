@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 180">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#a79aed"/><stop offset=".7" stop-color="#ffcec2"/></linearGradient><linearGradient id="h" x2="0" y2="1"><stop stop-color="#8370d2"/><stop offset="1" stop-color="#c6aff2"/></linearGradient><filter id="noise"><feTurbulence baseFrequency=".65" numOctaves="3" stitchTiles="stitch"/></filter></defs>
+<path fill="url(#sky)" d="M0 0H1000V180H0z"/><circle cx="655" cy="89" r="48" fill="#fff0cc"/>
+<path fill="#c5a5dd" d="M0 80L240 42 285 60 360 40 403 63 428 60 542 104 598 91 660 113 784 62 836 85 1000 22V180H0"/>
+<path fill="url(#h)" d="M0 13L94 48 158 35 236 70 274 63 353 93 420 90 540 122 695 104 755 81 794 84 895 38 1000 60V180H0"/>
+<path fill="#7961c0" d="M0 46Q120 97 206 85T414 122L523 148 730 113Q830 85 1000 26V180H0"/>
+<path fill="#5642a1" d="M0 82Q135 87 205 119T470 166Q615 157 757 126T1000 62V180H0"/>
+<path fill="#352975" d="M0 108Q78 101 180 138T355 180H0M570 180Q710 148 789 146T1000 96V180"/>
+<path d="M480 48q6 0 10 5 3-7 11-8m-48 22q5-1 8 3 3-5 8-6m39-34q4 0 6 3 2-5 7-5" fill="none" stroke="#59457f" stroke-width="2"/>
+<path filter="url(#noise)" opacity=".13" d="M0 0H1000V180H0z"/></svg>

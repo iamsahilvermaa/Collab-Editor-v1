@@ -30,7 +30,7 @@ import org.springframework.web.util.UriComponentsBuilder;
  */
 @Component
 public class ConversationSocket extends TextWebSocketHandler {
-  private static final int MAX_VOICE = 6, MAX_ROOM = 64;
+  private static final int MAX_VOICE = 4, MAX_ROOM = 64;
   private static final CloseStatus DENIED = new CloseStatus(4403, "Document access removed");
   private final ObjectMapper json;
   private final CollabAuthGateway gateway;
@@ -53,7 +53,8 @@ public class ConversationSocket extends TextWebSocketHandler {
     final UUID doc;
     final WsUser user;
     final Room room;
-    volatile boolean voice;
+    volatile boolean voice, camera, mic, screen, hand;
+    long lastReaction, lastChat;
     long lastTyping;
     long window = System.currentTimeMillis();
     int frames;
@@ -81,6 +82,7 @@ public class ConversationSocket extends TextWebSocketHandler {
       return;
     }
     // compute serializes joins and removal of an empty room for this document.
+    session.setTextMessageSizeLimit(48*1024);
     rooms.compute(
         doc,
         (id, existing) -> {
@@ -135,10 +137,14 @@ public class ConversationSocket extends TextWebSocketHandler {
           }
           case "voice-join" -> {
             if (p.voice) return;
+            if(gateway.accessFor(p.user.id(),p.doc).isEmpty()){ close(p.session,DENIED);return; }
+            if(p.room.members.values().stream().anyMatch(other -> other.voice && other.user.id().equals(p.user.id()))){
+              send(p,Map.of("type","voice-error","message","You are already in this meeting on another tab or device."));return;
+            }
             if (roster(p.room).size() >= MAX_VOICE) {
               send(
                   p,
-                  Map.of("type", "voice-error", "message", "Voice room is full (6 participants)."));
+                  Map.of("type", "voice-error", "message", "This call already has four people."));
               return;
             }
             List<Map<String, Object>> existing = roster(p.room);
@@ -147,6 +153,36 @@ public class ConversationSocket extends TextWebSocketHandler {
             publishRoster(p.room);
           }
           case "voice-leave" -> leaveVoice(p);
+          case "meet-state" -> {
+            if(!p.voice)return;
+            p.mic=node.path("mic").asBoolean(false);
+            p.camera=node.path("camera").asBoolean(false);
+            p.screen=node.path("screen").asBoolean(false);
+            p.hand=node.path("hand").asBoolean(false);
+            publishRoster(p.room);
+          }
+          case "meet-react", "meet-chat" -> {
+            if(!p.voice)return;
+            boolean reaction=type.equals("meet-react");
+            String text=node.path("text").asText("").strip();
+            if(reaction){
+              if(!List.of("👍","👏","❤️","🎉","😂").contains(text)||now-p.lastReaction<500)return;
+              p.lastReaction=now;
+            }else{
+              if(text.isBlank()||text.length()>1000)return;
+              if(now-p.lastChat<250){send(p,Map.of("type","error","message","Message not sent. Please slow down."));return;}
+              p.lastChat=now;
+            }
+            var event=Map.of("type",type,"from",session.getId(),"name",p.user.displayName(),"text",text);
+            for(Peer member:p.room.members.values())if(member.voice)send(member,event);
+          }
+          case "meet-remove" -> {
+            if(!p.voice||!gateway.accessFor(p.user.id(),p.doc).map(a->a.canManage()).orElse(false))return;
+            Peer other=p.room.members.get(node.path("to").asText(""));
+            if(other==null||other==p||!other.voice)return;
+            leaveVoice(other);
+            send(other,Map.of("type","voice-error","message","The document owner removed you from this call."));
+          }
           case "signal" -> {
             if (!p.voice) return;
             Peer target = p.room.members.get(node.path("to").asText(""));
@@ -188,7 +224,7 @@ public class ConversationSocket extends TextWebSocketHandler {
     for (Peer p : room.members.values())
       if (p.voice && !expired(p))
         out.add(
-            Map.of("id", p.session.getId(), "userId", p.user.id(), "name", p.user.displayName()));
+            Map.of("id", p.session.getId(), "userId", p.user.id(), "name", p.user.displayName(),"mic",p.mic,"camera",p.camera,"screen",p.screen,"hand",p.hand));
     return out;
   }
 
@@ -198,7 +234,7 @@ public class ConversationSocket extends TextWebSocketHandler {
 
   private void leaveVoice(Peer p) {
     if (p.voice) {
-      p.voice = false;
+      p.voice = p.mic=p.camera=p.screen=p.hand=false;
       publishRoster(p.room);
     }
   }
@@ -232,7 +268,7 @@ public class ConversationSocket extends TextWebSocketHandler {
           room.members.remove(id);
           return room.members.isEmpty() ? null : room;
         });
-    if (p.voice) publishRoster(p.room);
+    synchronized(p.room){if(p.voice)leaveVoice(p);}
   }
 
   @Override

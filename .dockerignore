@@ -3,3 +3,7 @@
 **/target
 backend/src/main/resources/static/app
 .env
+
+.local/
+CoDocs-*/
+

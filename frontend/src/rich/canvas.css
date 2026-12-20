@@ -1,0 +1,106 @@
+.app:has(.main-area.editing)>.left-sidebar{display:none}
+.app:has(.main-area.editing){grid-template-columns:minmax(0,1fr)}
+.app .main-area.editing .studio-header{background:var(--studio);color:var(--text);border-bottom:1px solid var(--line);padding:9px 14px;min-height:62px}
+.main-area .studio-header :is(.doc-title-input,.bare-icon,.back-btn,.save-state,.secondary-btn){color:var(--text);background:transparent;border-color:transparent}
+.main-area .studio-header :is(.bare-icon,.back-btn,.secondary-btn):hover{background:var(--hover-tool)}
+.main-area .studio-header .share-top-btn{background:#6744dc;color:white}
+.main-area .studio-header .doc-title-input{max-width:260px;font-size:14px}
+.creative-brand{font-size:21px;letter-spacing:-1.2px;color:var(--ink-tool);padding-right:16px;border-right:1px solid var(--line2)}
+.studio-header .rich-controls,.studio-header .collab-presence{display:flex;align-items:center;gap:2px}
+.studio-header .rolepill{display:none}
+.creative-switch{display:flex;align-items:center;background:var(--hover-tool);padding:4px;border-radius:13px;flex:none}
+.creative-switch button{background:none;color:var(--text);padding:7px 16px;border-radius:10px;font-size:13px;font-weight:600}
+.creative-switch button[aria-pressed=true]{background:var(--studio);color:var(--ink-tool);box-shadow:0 1px 6px #17112b22}
+.creative-workspace{display:flex;flex:1;min-height:0;position:relative;isolation:isolate}
+.creative-workspace .editor-layout{min-width:0}
+.creative-workspace .editor-main,.creative-workspace .studio-stage.rich-stage,.creative-workspace .studio-stage .paper-scroll{
+ background:transparent}
+.creative-workspace{background:radial-gradient(circle at 1px 1px,#8983ae30 1px,transparent 1.2px) 0 0/18px 18px,var(--canvas)}
+.creative-workspace .studio-toolbar{margin:12px 15px 5px;border:1px solid var(--line);border-radius:15px;box-shadow:0 3px 12px #2114400d}
+.creative-workspace .studio-toolbar .dock-wrap{border:0}
+.creative-workspace .studio-stage .paper-scroll{padding-top:20px}
+.creative-rail,.creative-shelf{background:var(--studio);border-right:1px solid var(--line);color:var(--text);flex:none;overflow:auto;scrollbar-width:thin}
+.creative-rail{width:76px;padding:14px 6px}
+.creative-rail button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:11px;font-weight:600;color:var(--text);background:none;border-radius:15px;width:100%;height:63px;margin-bottom:6px}
+.creative-rail button:hover,.creative-shelf button:hover{background:var(--hover-tool)}
+.creative-rail button[aria-pressed=true],.shelf-actions button[aria-pressed=true]{color:var(--ink-tool);background:var(--active-tool)}
+.creative-shelf{width:246px;padding:20px 16px;box-shadow:5px 0 18px #28174606}
+.creative-shelf fieldset{min-width:0;border:0;margin:0;padding:0}
+.creative-shelf button,.creative-shelf select{background:var(--studio);color:inherit;font-size:13px}
+.shelf-title,.cover-tile span,.shelf-row{display:flex;align-items:center;justify-content:space-between}
+.shelf-title{font-size:20px;font-weight:700;letter-spacing:-.6px;margin-bottom:18px}
+.shelf-title button{padding:6px;border-radius:8px;display:flex}
+.creative-shelf small{display:block;font-size:12px;font-weight:600;opacity:.76;margin:20px 0 10px}
+.creative-shelf small:first-child{margin-top:0}
+.paper-colours{display:flex;justify-content:space-between}
+.paper-colours button{width:28px;height:28px;border:1px solid #7b779844;border-radius:50%}
+.creative-shelf :is(.cover-tile,.shelf-row,.shelf-actions button,.shelf-actions select){width:100%;margin:0 0 12px;border:1px solid var(--line2);border-radius:12px;overflow:hidden;padding:11px;text-align:left;transition:box-shadow .15s ease}
+.creative-shelf .cover-tile{padding:0;display:block;font-weight:600}
+.cover-tile img{width:100%;display:block}
+.cover-tile span{padding:11px 12px}
+.creative-shelf :is(.cover-tile,.shelf-row,.paper-colours button,.shelf-actions button):hover{box-shadow:0 0 0 2px #8763e7}
+.creative-shelf .shelf-row:first-child{font-size:22px;font-weight:700}
+.creative-shelf .shelf-row:nth-child(2){font-size:16px;font-weight:600}
+.creative-shelf .shelf-row:nth-child(4){font-family:Georgia,serif;font-style:italic;font-size:17px}
+.shelf-actions button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.65;margin-bottom:5px}
+.grid-sample{display:grid;gap:1px;background:#dadbe7}
+.grid-sample i{height:20px;font:600 9px/20px system-ui;color:#292441;text-align:center}
+.creative-shelf p{font-size:12px;line-height:1.6}
+@media(max-width:1160px){
+ .studio-header .creative-brand,.studio-header .save-state span,.studio-header .collab-presence .live-text{display:none}
+ .creative-shelf{width:216px}
+}
+@media(max-width:960px){
+ .creative-shelf{position:absolute;inset:0 auto 0 76px;z-index:10;box-shadow:12px 0 34px #15143126;width:245px}
+ .studio-header .rich-controls,.studio-header .collab-presence{display:none}
+}
+@media(max-width:700px){
+ .creative-workspace{flex-direction:column}
+ .creative-rail{display:flex;padding:3px;width:100%;border:0;border-bottom:1px solid var(--line)}
+ .creative-rail button{height:46px;margin:0;font-size:10px;gap:3px}
+ .creative-rail svg{height:17px}
+ .creative-shelf{inset:53px auto 0 0}
+ .creative-workspace .studio-toolbar{margin:5px 5px 0}
+ .creative-workspace .studio-stage .paper-scroll{padding-top:10px}
+ .creative-switch button{padding:5px 7px;font-size:11px}
+ .app .main-area.editing .studio-header{padding:6px;gap:4px;min-height:48px;flex-wrap:wrap}
+ .main-area .studio-header .doc-title-wrap{min-width:145px}
+ .main-area .studio-header .topbar-actions{gap:2px;margin-left:auto}
+}
+
+/* Only the controls for the current task occupy the second row. */
+.creative-workspace .studio-toolbar{margin:10px 14px 0}
+.ribbon{min-width:0;color:var(--text)}
+.ribbon-tabs{display:flex;align-items:center;gap:6px;overflow:auto;scrollbar-width:none;padding:6px 12px;border-bottom:1px solid var(--line)}
+.ribbon-tabs button,.ribbon .ribbon-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;font-weight:550}
+.ribbon-tabs button{font-size:13px;padding:9px 16px;color:inherit;background:transparent;border-radius:10px}
+.ribbon-tabs button:hover{background:var(--hover-tool)}
+.ribbon-tabs button[aria-pressed=true]{background:var(--active-tool);color:var(--ink-tool);box-shadow:inset 0 -2px #835bf0}
+.ribbon .dock .ribbon-action{padding:7px 11px;font-size:13px}
+.ribbon .dock>.dk-group:first-child{border-right:1px solid var(--line2);margin-right:5px}
+.ribbon .dock .dk-card{overflow:auto}
+.ribbon-menu{display:flex;flex-direction:column;gap:5px;min-width:205px}
+.ribbon-menu .ribbon-action{justify-content:flex-start}
+.ribbon-menu .chip-input{width:100%;min-height:38px;padding:8px;background:var(--hover-tool);color:var(--text);border:1px solid var(--line2);border-radius:8px}
+.ribbon-menu small{font-size:12px;white-space:normal;padding:5px}
+.ribbon-menu .symbols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.ribbon .symbols button{padding:0;justify-content:center}
+.ribbon .ribbon-banner{background:none;color:inherit;text-align:left;padding:6px;font-size:12px;border-radius:8px}
+.ribbon-banner img{width:100%;display:block;border-radius:6px;margin-bottom:4px}
+.ribbon .paper-palette{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.ribbon .paper-palette button{padding:6px;display:flex;align-items:center;gap:6px;background:none;color:inherit;border-radius:8px;font-size:12px}
+.ribbon .paper-palette i,.theme-sample,.table-sample{border:1px solid #8886aa5e;border-radius:6px;width:26px;height:25px;display:grid;place-items:center;color:#212039}
+.theme-sample{font-size:16px}
+.table-sample{background-image:linear-gradient(90deg,transparent 46%,#928bbd 48% 52%,transparent 54%),linear-gradient(transparent 46%,#928bbd 48% 52%,transparent 54%)}
+.rich-content :is(video,audio){display:block;width:100%;max-height:65vh;margin:12px auto;border-radius:10px}
+.rich-content video{background:#171722}
+.creative-workspace .creative-shelf{left:0;top:0}
+@media(max-width:760px){
+ .creative-workspace .studio-toolbar{margin:5px 4px 0}
+ .ribbon-tabs{padding:4px;gap:2px}
+ .ribbon-tabs button{padding:6px 3px;font-size:11px;flex:1;flex-direction:column;gap:3px}
+ .ribbon .dock .ribbon-action{padding:6px 8px;font-size:12px}
+ .ribbon .ruler-toggle{display:none}
+ .creative-workspace .creative-shelf{z-index:15}
+}
+@media print{.creative-shelf,.guest-share{display:none!important}}

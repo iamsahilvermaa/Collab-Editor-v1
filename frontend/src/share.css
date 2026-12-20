@@ -1,0 +1,17 @@
+dialog.guest-share{--fg:#252238;--surface:#fff;--sub:#66667a;--muted:#f2f1f9;--edge:#dfddea;--accent:#6441d3;position:fixed;inset:0;margin:auto;width:min(420px,94vw);max-height:92dvh;padding:0;overflow:auto;background:var(--surface);color:var(--fg);border:1px solid var(--edge);border-radius:24px;box-shadow:0 24px 100px #130d3540;font:14px system-ui}
+dialog.guest-share.dark{--fg:#faf8ff;--surface:#1b1b2c;--sub:#bebbd2;--muted:#2c2b42;--edge:#43415b;--accent:#baaaff;color-scheme:dark}
+.guest-share::backdrop{background:#14112770;backdrop-filter:blur(5px)}
+.guest-share .login-card{background:transparent;border:0;box-shadow:none;padding:30px 26px 24px;animation:none;transform:none;max-width:none}
+.guest-share .login-card :is(h1,label,.login-input-wrap,input){color:var(--fg)}
+.guest-share .login-card h1{font-size:24px;letter-spacing:-.7px;margin:0 0 8px}
+.guest-share .login-card .login-input-wrap{border:1px solid var(--edge);background:var(--muted)}
+.guest-share .login-card .login-input-wrap input{background:transparent}
+.guest-share .login-card .login-input-wrap input::placeholder,.guest-share .login-card :is(.login-subtitle,.login-terms,.login-input-wrap svg){color:var(--sub)}
+.guest-share .login-card :is(.login-link,a),.share-label{color:var(--accent)}
+.share-label{font-size:14px;font-weight:700}
+.share-choice{display:flex;padding:4px;border-radius:13px;margin:21px 0;background:var(--muted)}
+.share-choice button,.share-close{background:none;color:inherit;font:600 14px system-ui;padding:10px;flex:1;border-radius:10px}
+.share-choice button[aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 2px 7px #12103715}
+.guest-share .share-close{position:absolute;right:14px;top:16px;z-index:2;font-size:20px;line-height:20px}
+.guest-share .share-close:hover{background:var(--muted)}
+.guest-share .login-card .login-continue{background:linear-gradient(104deg,#6945df,#504adb);color:white}

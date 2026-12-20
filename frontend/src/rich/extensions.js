@@ -1,3 +1,5 @@
+import {positionAttribute} from './imagePlacement.js';
+import { cellLayout } from './tableFormat.js';
 // The editor's extensions. Everything the dock can do is registered here.
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
@@ -214,8 +216,8 @@ const cellBorderWidth = {
   },
 };
 
-const Cell = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellBackground, ...cellBorder, ...cellBorderWidth }; } });
-const HeaderCell = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellBackground, ...cellBorder, ...cellBorderWidth }; } });
+const Cell = TableCell.extend({ addAttributes() { return { ...this.parent?.(), ...cellBackground, ...cellBorder, ...cellBorderWidth, ...cellLayout }; } });
+const HeaderCell = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...cellBackground, ...cellBorder, ...cellBorderWidth, ...cellLayout }; } });
 
 // Images: width (25/50/75/100 %) and alignment/wrapping are real attributes, written into the
 // HTML as inline style too, so print and other viewers show the same layout.
@@ -223,6 +225,17 @@ const RichImage = Image.configure({ inline: false, allowBase64: true }).extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      placement:positionAttribute,
+      flipX:{default:false,parseHTML:el=>el.hasAttribute('data-flip-x'),renderHTML:a=>a.flipX?{'data-flip-x':'1'}:{}},
+      flipY:{default:false,parseHTML:el=>el.hasAttribute('data-flip-y'),renderHTML:a=>a.flipY?{'data-flip-y':'1'}:{}},
+      rotation:{default:0,parseHTML:el=>Number(el.getAttribute('data-rotation'))||0,renderHTML:a=>{
+        const rotation=[90,180,270].includes(a.rotation)?a.rotation:0;
+        return rotation||a.flipX||a.flipY?{'data-rotation':rotation,style:'transform:scale('+(a.flipX?-1:1)+','+(a.flipY?-1:1)+') rotate('+rotation+'deg)'}:{};
+      }},
+      radius: { default: null, parseHTML: el => el.getAttribute('data-radius'),
+        renderHTML: a => ['0px','4px','12px','24px'].includes(a.radius) ? {'data-radius':a.radius,style:'border-radius:'+a.radius} : {} },
+      framed: { default: false, parseHTML: el => el.hasAttribute('data-framed'),
+        renderHTML: a => a.framed ? {'data-framed':'yes',style:'border:2px solid #7560ce'} : {} },
       width: {
         default: '100%',
         parseHTML: (el) => el.getAttribute('data-width') || '100%',
@@ -231,7 +244,7 @@ const RichImage = Image.configure({ inline: false, allowBase64: true }).extend({
       align: {
         default: 'center',
         parseHTML: (el) => el.getAttribute('data-align') || 'center',
-        renderHTML: (a) => ({ 'data-align': a.align, style: ALIGN_CSS[a.align] || ALIGN_CSS.center }),
+        renderHTML: (a) => ({ 'data-align': a.align, style: a.placement ? '' : ALIGN_CSS[a.align] || ALIGN_CSS.center }),
       },
     };
   },

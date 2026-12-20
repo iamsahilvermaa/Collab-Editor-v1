@@ -31,7 +31,7 @@ export function loadView() {
     return {
       font: FONTS.some((f) => f.id === s.font) ? s.font : DEFAULTS.font,
       size: SIZES.includes(s.size) ? s.size : DEFAULTS.size,
-      zoom: ZOOMS.includes(s.zoom) ? s.zoom : DEFAULTS.zoom,
+      zoom: Number.isInteger(s.zoom) && s.zoom >= 50 && s.zoom <= 200 ? s.zoom : DEFAULTS.zoom,
       lh: LINE_HEIGHTS.includes(s.lh) ? s.lh : DEFAULTS.lh,
       align: ALIGNS.includes(s.align) ? s.align : DEFAULTS.align,
       spell: typeof s.spell === 'boolean' ? s.spell : DEFAULTS.spell,

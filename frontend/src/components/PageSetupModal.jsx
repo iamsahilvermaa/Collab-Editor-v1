@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { STYLE_ALIGNS, STYLE_LIMIT, STYLE_SIZES, newStyleId, normalizeStyles } from '../rich/pageSetup.js';
-import { BODY_LINES, BODY_SIZES, MARGIN_PRESETS, PAGE_COLORS, SIZES, STYLE_PRESETS, normalizeSetup, pageSizeLabel } from '../rich/pageSetup.js';
+import { BODY_LINES, BODY_SIZES, MARGIN_PRESETS, SIZES, normalizeSetup, pageDims, pageSizeLabel } from '../rich/pageSetup.js';
 import { FONTS } from '../editing/viewPrefs.js';
 import Modal from './Modal.jsx';
 import '../rich/paperSize.css';
@@ -9,8 +9,11 @@ const MM = ['top', 'right', 'bottom', 'left'];
 
 // Page setup for the whole document (shared with everyone on it). Size, margins, columns and the
 // header / footer apply on screen and when printing or saving as PDF.
-export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
+export default function PageSetupModal({ stylesOnly, setup, readOnly, onApply, onClose }) {
+  const [details,setDetails]=useState(false);
   const [s, setS] = useState(() => normalizeSetup(setup));
+  const {w,h}=pageDims(s);
+  const invalid=Number(s.margins.left)+Number(s.margins.right)>w-60||Number(s.margins.top)+Number(s.margins.bottom)>h-60;
   const set = (patch) => setS((cur) => ({ ...cur, ...patch }));
   const setMargin = (side, v) => setS((cur) => ({ ...cur, margins: { ...cur.margins, [side]: v } }));
   const fieldset = { disabled: readOnly };
@@ -28,10 +31,16 @@ export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
   };
 
   return (
-    <Modal title="Page setup" eyebrow="Whole document" subtitle={readOnly ? 'You can look at these settings but not change them.' : 'Shared with everyone on this document.'} onClose={onClose} className="page-setup">
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); onApply(normalizeSetup(s)); }}>
-        <fieldset className="plain" {...fieldset}>
-          <div className="ps-row">
+    <Modal title={stylesOnly?'Typography & styles':'Page setup'} eyebrow="Whole document" subtitle={readOnly ? 'You can look at these settings but not change them.' : 'Shared with everyone on this document.'} onClose={onClose} className="page-setup">
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if(!invalid)onApply(normalizeSetup(s)); }}>
+        {!stylesOnly && <div className="setup-tabs">
+          <button type="button" aria-pressed={!details} onClick={()=>setDetails(false)}>Paper & margins</button>
+          <button type="button" aria-pressed={details} onClick={()=>setDetails(true)}>Header & footer</button>
+        </div>}
+        <fieldset className="plain"  {...fieldset}>
+          {!stylesOnly?details?null:<div className="setup-body">
+          <div className="setup-fields">
+          <div className="ps-row paper-options">
             <label>Paper size
               <select className="tool-select" value={s.size} onChange={(e) => set({ size: e.target.value })}>
                 {Object.entries(SIZES).map(([id, z]) => <option key={id} value={id}>{pageSizeLabel(z)}</option>)}
@@ -58,36 +67,23 @@ export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
             ))}
           </div>
           <div className="card-row">
-            {Object.entries(MARGIN_PRESETS).map(([id, m]) => <button key={id} type="button" className="chip" onClick={() => set({ margins: { ...m } })}>{id[0].toUpperCase() + id.slice(1)}</button>)}
+            {Object.entries(MARGIN_PRESETS).map(([id, m]) => <button key={id} type="button" className="chip" aria-pressed={MM.every(k=>Number(s.margins[k])===m[k])} onClick={() => set({ margins: { ...m } })}>{id[0].toUpperCase() + id.slice(1)}</button>)}
             {s.columns > 1 && <label className="inline">Gap <input type="number" min="3" max="30" value={s.columnGap} onChange={(e) => set({ columnGap: e.target.value })} /> mm</label>}
           </div>
 
-          <div className="card-label">Header and footer</div>
-          <p className="hint">Use <code>{'{page}'}</code> for the page number and <code>{'{pages}'}</code> for the page count. Separate left, middle and right with <code>|</code>, for example <code>Report | Draft | Page {'{page}'}</code>.</p>
-          <label>Header<input value={s.header} maxLength={160} onChange={(e) => set({ header: e.target.value })} /></label>
-          <label>Footer<input value={s.footer} maxLength={160} placeholder="Page {page} of {pages}" onChange={(e) => set({ footer: e.target.value })} /></label>
-          <label className="check"><input type="checkbox" checked={s.diffFirst} onChange={(e) => set({ diffFirst: e.target.checked })} /> Different first page</label>
-          {s.diffFirst && (
-            <div className="ps-row">
-              <label>First page header<input value={s.headerFirst} maxLength={160} onChange={(e) => set({ headerFirst: e.target.value })} /></label>
-              <label>First page footer<input value={s.footerFirst} maxLength={160} onChange={(e) => set({ footerFirst: e.target.value })} /></label>
+          {invalid && <p role="alert">Reduce the margins to leave at least 60 mm for content in each direction.</p>}
+          </div>
+          <div className="setup-preview">
+            <div className="setup-sheet" style={{width:Math.min(154,194*w/h),aspectRatio:w+'/'+h,background:s.pageColor||'#fff'}}>
+              <div style={{inset:MM.map(side=>(s.margins[side]*100/(['top','bottom'].includes(side)?h:w))+'%').join(' '),gap:s.columnGap*100/w+'%'}}>
+                {Array.from({length:s.columns},(_,i)=><i key={i}/>)}
+              </div>
             </div>
-          )}
-          <label className="check"><input type="checkbox" checked={s.oddEven} onChange={(e) => set({ oddEven: e.target.checked })} /> Different odd and even pages</label>
-          {s.oddEven && (
-            <div className="ps-row">
-              <label>Even page header<input value={s.headerEven} maxLength={160} onChange={(e) => set({ headerEven: e.target.value })} /></label>
-              <label>Even page footer<input value={s.footerEven} maxLength={160} onChange={(e) => set({ footerEven: e.target.value })} /></label>
-            </div>
-          )}
+            <b>{SIZES[s.size].label}</b><span>{w} × {h} mm</span>
+          </div>
+          </div>:<>
 
           <div className="card-label">Default text style</div>
-          <div className="ps-row" role="group" aria-label="Style presets">
-            {STYLE_PRESETS.map((p) => (
-              <button key={p.id} type="button" className="chip" onClick={() => set(p.values)}>{p.label}</button>
-            ))}
-            <button type="button" className="chip" onClick={() => set({ bodyFont: '', bodySize: 0, bodyLine: 0, bodyGap: null, pageColor: '' })}>Reset</button>
-          </div>
           <div className="ps-row">
             <label>Font
               <select className="tool-select" value={s.bodyFont} onChange={(e) => set({ bodyFont: e.target.value })}>
@@ -168,20 +164,34 @@ export default function PageSetupModal({ setup, readOnly, onApply, onClose }) {
             </div>
           )}
 
-          <div className="card-label">Page color</div>
-          <div className="swatches">
-            {PAGE_COLORS.map((c) => (
-              <button key={c.value || 'default'} type="button" className={`swatch ${s.pageColor === c.value ? 'on' : ''}`} style={{ background: c.value || '#ffffff' }} title={c.label} aria-label={`${c.label} page`} onClick={() => set({ pageColor: c.value })} />
-            ))}
-          </div>
+          </>}
+          {!stylesOnly && details && <>
+
+          <p className="hint">Use <code>{'{page}'}</code> for the page number and <code>{'{pages}'}</code> for the page count. Separate left, middle and right with <code>|</code>, for example <code>Report | Draft | Page {'{page}'}</code>.</p>
+          <label>Header<input value={s.header} maxLength={160} onChange={(e) => set({ header: e.target.value })} /></label>
+          <label>Footer<input value={s.footer} maxLength={160} placeholder="Page {page} of {pages}" onChange={(e) => set({ footer: e.target.value })} /></label>
+          <label className="check"><input type="checkbox" checked={s.diffFirst} onChange={(e) => set({ diffFirst: e.target.checked })} /> Different first page</label>
+          {s.diffFirst && (
+            <div className="ps-row">
+              <label>First page header<input value={s.headerFirst} maxLength={160} onChange={(e) => set({ headerFirst: e.target.value })} /></label>
+              <label>First page footer<input value={s.footerFirst} maxLength={160} onChange={(e) => set({ footerFirst: e.target.value })} /></label>
+            </div>
+          )}
+          <label className="check"><input type="checkbox" checked={s.oddEven} onChange={(e) => set({ oddEven: e.target.checked })} /> Different odd and even pages</label>
+          {s.oddEven && (
+            <div className="ps-row">
+              <label>Even page header<input value={s.headerEven} maxLength={160} onChange={(e) => set({ headerEven: e.target.value })} /></label>
+              <label>Even page footer<input value={s.footerEven} maxLength={160} onChange={(e) => set({ footerEven: e.target.value })} /></label>
+            </div>
+          )}
 
           <div className="card-label">Watermark</div>
           <label>Text on every page<input value={s.watermark} maxLength={40} placeholder="DRAFT, CONFIDENTIAL…" onChange={(e) => set({ watermark: e.target.value })} /></label>
+          </>}
         </fieldset>
-        <p className="hint">Headers, footers, page numbers and the watermark appear when you print or save as PDF. They need a current Chrome or Edge; other browsers may skip header and footer text.</p>
         <div className="row-actions">
-          {!readOnly && <button className="btn-primary">Apply</button>}
           <button type="button" className="chip" onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</button>
+          {!readOnly && <button disabled={invalid} className="btn-primary">Apply</button>}
         </div>
       </form>
     </Modal>

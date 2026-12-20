@@ -1,3 +1,6 @@
+import Meet from '../meet/Meet.jsx';
+import Pages from '../rich/Pages.jsx';
+import '../rich/layoutPolish.css';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { CLOSE, colorFor } from '../protocol.js';
@@ -15,16 +18,23 @@ import NotesPanel, { PageBand } from '../rich/NotesPanel.jsx';
 import PointerLayer from '../rich/PointerLayer.jsx';
 import { collectNotes, collectEndnotes, collectBookmarks, insertOrUpdateBibliography, notesHtml, endnotesHtml } from '../rich/notes.js';
 import { addDocumentPage } from '../rich/useManualPages.js';
-import { customStyleCss, pageSizeLabel, paperStyle, SIZES } from '../rich/pageSetup.js';
+import { customStyleCss, paperStyle } from '../rich/pageSetup.js';
 import SectionModal from './SectionModal.jsx';
 import { usePageSetup } from '../rich/usePageSetup.js';
+import SelectionHandles from '../rich/SelectionHandles.jsx';
+import {guestTemplate} from '../docs/guestDrafts.js';
+import {toEditorHtml} from '../rich/html.js';
+import { CanvasStatus, Ruler } from '../rich/CanvasTools.jsx';
+import '../rich/studio.css';
+import DesignShelf from '../rich/DesignShelf.jsx';
+import '../rich/canvas.css';
 import Dock from '../rich/Dock.jsx';
 import RichEditor from '../rich/RichEditor.jsx';
 import RichFind from '../rich/RichFind.jsx';
 import { headingsFromHtml, htmlStats } from '../rich/html.js';
 import { safeHref } from '../editing/format.js';
 import { buildPrintDocument } from '../editing/render.js';
-import { ZOOMS, fontCss, loadView, pageCss, saveView, viewStyle } from '../editing/viewPrefs.js';
+import { fontCss, loadView, pageCss, saveView, viewStyle } from '../editing/viewPrefs.js';
 import {
   ArrowLeft, CheckCircle2, ChevronRight, Clock3, Cloud, Copy, Download, Eye, History, ListFilter, Moon, MoreHorizontal,
   PanelRightClose, PanelRightOpen, Printer, Search, Share2, Star, Sun, Trash2, Wifi, WifiOff, ZoomIn, ZoomOut,
@@ -423,11 +433,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   };
 
   const changeView = (patch) => setView((v) => { const next = { ...v, ...patch }; saveView(next); return next; });
-  const stepZoom = (dir) => {
-    const i = ZOOMS.indexOf(view.zoom);
-    const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + dir))];
-    if (next !== view.zoom) changeView({ zoom: next });
-  };
+  const [ruler, setRuler] = useState(false);
+  const [shelf,setShelf]=useState('');
   const openFind = (replace) => setRichFind({ replace: !!replace });
   const openPanel = (name) => { setTab(name); setPanelOpen(true); };
 
@@ -466,47 +473,20 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
 
   return (
     <>
-      <header className="topbar">
-        <div className="breadcrumbs">
-          <span>Documents</span><ChevronRight size={13} />
-          <b>{doc.title || 'Untitled'}</b>
-        </div>
-        <div className="topbar-actions">
-          {fileImport}
-          {accountAction}
-          <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
-            {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
-          </div>
-          <button type="button" className="bare-icon theme-toggle" onClick={onTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
-            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-          {canShare && <button type="button" className="share-top-btn" onClick={() => onShare(doc)}><Share2 size={14} /> Share</button>}
-          <button type="button" className={`bare-icon ${panelOpen ? 'on' : ''}`} onClick={() => setPanelOpen((p) => !p)} aria-label="Toggle side panel" aria-pressed={panelOpen} title="History, outline, people and activity">
-            {panelOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
-          </button>
-        </div>
-      </header>
-
-      <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
-        <section className="editor-main">
-          <div className="doc-topline compact">
-            {!readOnly && <button type="button" className="secondary-btn codocs-add-page" disabled={!richEditor}
-              onMouseDown={event => event.preventDefault()} onClick={() => addDocumentPage(richEditor)}>+ Add Page</button>}
-            <select className="codocs-paper-size" aria-label="Paper size" title="Paper size" value={pageSetup.size} disabled={readOnly}
-              onChange={event => updatePageSetup({ size: event.target.value })}>
-              {Object.entries(SIZES).map(([id, size]) => <option key={id} value={id}>{pageSizeLabel(size)}</option>)}
-            </select>
+      <header className="topbar studio-header">
             <div className="doc-title-wrap">
               <button type="button" className="back-btn" onClick={() => onExit()} title="Back to documents" aria-label="Back to documents"><ArrowLeft size={16} /></button>
+              <strong className="creative-brand">CoDocs</strong>
               {canEdit
                 ? <button type="button" className="doc-title-input doc-title-btn" onClick={() => onDetails(doc)} title="Rename or add a description">{doc.title || 'Untitled'}</button>
                 : <h1 className="doc-title-input doc-title-text">{doc.title || 'Untitled'}</h1>}
               <button type="button" className={`bare-icon star-doc ${doc.starred ? 'starred' : ''}`} onClick={() => onStar(doc)} title={doc.starred ? 'Unstar' : 'Star'} aria-label={doc.starred ? 'Remove star' : 'Star document'} aria-pressed={!!doc.starred}>
                 <Star size={16} fill={doc.starred ? 'currentColor' : 'none'} />
               </button>
-              <button type="button" className="bare-icon" onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }} title="Document actions" aria-label="Document actions" aria-expanded={menuOpen}><MoreHorizontal size={17} /></button>
+              <button type="button" className="bare-icon file-btn" onClick={(e) => { e.stopPropagation(); setMenuOpen((o) => !o); }} title="Document actions" aria-label="Document actions" aria-expanded={menuOpen}><span>File ▾</span></button>
               {menuOpen && (
-                <div className="doc-popover" role="menu" onClick={(e) => e.stopPropagation()}>
+                <div className="doc-popover file-pop" role="menu" onClick={(e) => e.stopPropagation()}>
+                  <button type="button" role="menuitem" onClick={() => {setMenuOpen(false);onShortcuts();}}>Keyboard shortcuts</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); copy(); }}><Copy size={14} /> Copy all text</button>
                   {local && <button type="button" role="menuitem" onClick={() => {
                     setMenuOpen(false);
@@ -517,15 +497,13 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
                   }}><Download size={14} /> Download formatted copy</button>}
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); download(); }}><Download size={14} /> Download as .txt</button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); openPrintPreview(); }}><Printer size={14} /> Print preview</button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); printDocument(); }}><Printer size={14} /> Print</button>
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); setLayoutDialog('pageSetup'); }}><Pencil width={14} height={14} /> Page setup</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(doc); }}><Copy size={14} /> Make a copy</button>
                   {canEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDetails(doc); }}><Pencil width={14} height={14} /> Rename / description</button>}
                   {role === 'OWNER' && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(doc); }}><Trash2 size={14} /> Move to trash</button>}
                 </div>
               )}
             </div>
+        <div className="topbar-actions">
             <div className="collab-presence inline">
               <div className="presence-avatars" aria-label="People in this document">
                 {shown.map((u) => <Avatar key={u.id} id={u.id} name={u.id === meId ? `${u.name} (you)` : u.name} image={profiles[u.id]?.avatar} size={24} />)}
@@ -540,17 +518,38 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
               {roleKnown && <span className="rolepill">{RoleIcon && <RoleIcon width={13} height={13} />}{cap(role)}</span>}
               {roleKnown && !canEdit && <span className="chip warn"><Eye size={13} /> {role==='COMMENTER'?'Comment only':'View only'}</span>}
               <button type="button" className="bare-icon" title="Find (Ctrl+F)" aria-label="Find in document" onClick={() => openFind(false)}><Search size={15} /></button>
-              {!local && <button type="button" className="bare-icon" title="Team chat and voice" aria-label="Team chat and voice" onClick={()=>openPanel('chat')}><ChatIcon size={16}/></button>}
+              {!local && <button type="button" className="bare-icon" title="Team chat" aria-label="Team chat" onClick={()=>openPanel('chat')}><ChatIcon size={16}/></button>}
               <button type="button" className="bare-icon" title="Outline" aria-label="Document outline" onClick={() => openPanel('outline')}><ListFilter size={15} /></button>
               {!local && <button type="button" className="bare-icon" title="Version history" aria-label="Version history" onClick={() => openPanel('versions')}><History size={15} /></button>}
-              <span className="control-separator" />
-              <button type="button" className="bare-icon" title="Zoom out" aria-label="Zoom out" onClick={() => stepZoom(-1)} disabled={view.zoom <= ZOOMS[0]}><ZoomOut size={14} /></button>
-              <button type="button" className="zoom-label" title="Reset zoom to 100%" aria-live="polite" onClick={() => changeView({ zoom: 100 })}>{view.zoom}%</button>
-              <button type="button" className="bare-icon" title="Zoom in" aria-label="Zoom in" onClick={() => stepZoom(1)} disabled={view.zoom >= ZOOMS[ZOOMS.length - 1]}><ZoomIn size={14} /></button>
             </div>
-            {doc.description && <p className="doc-desc">{doc.description}</p>}
+          {fileImport}
+          {accountAction}
+          <div className={`save-state ${saveOk ? 'saved' : 'unsaved'}`} role="status" aria-live="polite">
+            {saveOk ? <CheckCircle2 size={13} /> : <Clock3 size={13} />}<span>{saveText}</span>
           </div>
+          <button type="button" className="bare-icon theme-toggle" onClick={onTheme} title={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`} aria-label={`Switch to ${theme === 'dark' ? 'day' : 'night'} mode`}>
+            {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
+          <Meet key={doc.id} docId={doc.id} myName={myName} meId={meId} local={local} owner={role==="OWNER"} profiles={profiles} onSignIn={()=>onShare(doc)}/>
+          {canShare && <button type="button" className="share-top-btn" onClick={() => onShare(doc)}><Share2 size={14} /> Share</button>}
+          <button type="button" className={`bare-icon ${panelOpen ? 'on' : ''}`} onClick={() => setPanelOpen((p) => !p)} aria-label="Toggle side panel" aria-pressed={panelOpen} title="History, outline, people and activity">
+            {panelOpen ? <PanelRightClose size={17} /> : <PanelRightOpen size={17} />}
+          </button>
+        </div>
+      </header>
 
+      <div className="creative-workspace">
+        {(shelf==='Pages'||(shelf==='Templates'&&!readOnly)) && <DesignShelf tab={shelf} choose={setShelf} editor={richEditor} readOnly={readOnly}
+          templates={<div className="shelf-actions">{[['meeting-notes','Meeting notes'],['project-plan','Project plan'],['journal-entry','Journal entry']].map(([key,label])=>
+                  <button type="button" key={key} onClick={()=>richEditor.chain().focus().insertContentAt(richEditor.state.doc.content.size,toEditorHtml(guestTemplate(key))).run()}>{label}</button>)}
+</div>}
+          pages={<div className="shelf-actions">
+          {richEditor && <Pages editor={richEditor} readOnly={readOnly} close={()=>setShelf('')} toast={toast}/>}
+              {headings.length>0 && <div>Outline</div>}
+              {headings.map(h=><button type="button" key={h.pos} className="jump-heading" onClick={()=>jumpTo(h.pos)}>{h.title}</button>)}
+            </div>}/>}
+      <div className={`editor-layout ${panelOpen ? '' : 'right-hidden'}`}>
+        <section className="editor-main">
           {showBanner && (
             <div className="banner warn" role="alert">
               <span className="grow">
@@ -566,7 +565,19 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
             </div>
           )}
 
-          <div className="rich-stage">
+            <div className="studio-toolbar">
+              <Dock setup={pageSetup} change={updatePageSetup} choose={setShelf}
+                preview={openPrintPreview} print={printDocument} ruler={ruler} toggleRuler={()=>setRuler(v=>!v)}
+                addPage={()=>addDocumentPage(richEditor)} showStyles={()=>setLayoutDialog('styles')}
+                editor={richEditor}
+                canEdit={!readOnly}
+                styles={pageSetup.customStyles}
+                onLink={openRichLink}
+                onInsert={insertSpecial}
+                toast={toast}
+              />
+            </div>
+          <div className="rich-stage studio-stage">
             <div className="paper-scroll rich-scroll">
               {richFind && richEditor && (
                 <RichFind
@@ -577,6 +588,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                   onClose={() => { setRichFind(null); richRef.current?.focus(); }}
                 />
               )}
+              {!readOnly && richEditor && <SelectionHandles editor={richEditor}/>}
+              {ruler && <Ruler setup={pageSetup} zoom={view.zoom} change={updatePageSetup} readOnly={readOnly}/>}
               <style>{customStyleCss(pageSetup, { scope: '.rich-content ' })}</style>
               <div ref={paperRef} className="paper text-paper rich-paper sized" style={{ ...viewStyle(view), ...paperStyle(pageSetup, view.zoom) }} data-watermark={pageSetup.watermark || undefined}>
                 <PageBand text={pageSetup.diffFirst ? pageSetup.headerFirst : pageSetup.header} />
@@ -601,37 +614,10 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                 <PageBand footer text={pageSetup.diffFirst ? pageSetup.footerFirst : pageSetup.footer} />
               </div>
             </div>
-            <div className="dock-float">
-              <Dock
-                editor={richEditor}
-                canEdit={!readOnly}
-                styles={pageSetup.customStyles}
-                pageColor={pageSetup.pageColor}
-                onPage={(color) => { if (!updatePageSetup({ pageColor: color })) toast?.('You can only change the page color when you can edit.', 'info'); }}
-                onLink={openRichLink}
-                onInsert={insertSpecial}
-                toast={toast}
-              />
-            </div>
+
           </div>
 
-          <footer className="editor-status">
-            <div>
-              <span>{stats.words.toLocaleString()} {stats.words === 1 ? 'word' : 'words'}</span><span className="meta-dot" />
-              <span>{stats.chars.toLocaleString()} {stats.chars === 1 ? 'character' : 'characters'}</span><span className="meta-dot" />
-              <span>{stats.paragraphs.toLocaleString()} {stats.paragraphs === 1 ? 'paragraph' : 'paragraphs'}</span><span className="meta-dot" />
-              <span>{stats.minutes > 0 ? `${stats.minutes} min read` : 'No reading time'}</span><span className="meta-dot" />
-              <span className={`sync ${busy || status !== 'online' ? 'saving' : ''}`}>
-                <Cloud size={12} /> {local ? saveText : status !== 'online' ? (busy ? `Not connected · ${kept ? 'kept on this device, syncs' : 'syncs'} when you reconnect` : 'Not connected') : busy ? 'Saving…' : 'All changes synced'}
-              </span>
-              {savedAt && <><span className="meta-dot" /><span>Last saved {fmtWhen(savedAt.toISOString())}</span></>}
-            </div>
-            <div>
-              <span className={`connection-state ${status}`}>{local ? 'Local draft' : <>{status === 'online' ? <Wifi size={12} /> : <WifiOff size={12} />} {status === 'online' ? 'Connected' : status === 'connecting' ? 'Connecting' : 'Offline'}</>}</span>
-              <span className="meta-dot" />
-              <button type="button" onClick={onShortcuts}>Keyboard shortcuts</button>
-            </div>
-          </footer>
+          <CanvasStatus editor={richEditor} stats={stats} zoom={view.zoom} setZoom={zoom=>changeView({zoom})} setup={pageSetup} paperRef={paperRef}/>
         </section>
 
         {panelOpen && (
@@ -643,6 +629,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
             onBeforeVersion={async () => { richRef.current?.copyNow(); await new Promise((r) => setTimeout(r, 250)); }}
           />
         )}
+      </div>
       </div>
       {dialog && (
         <LinkModal
@@ -670,8 +657,8 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
           />
         );
       })()}
-      {layoutDialog === 'pageSetup' && (
-        <PageSetupModal
+      {['pageSetup','styles'].includes(layoutDialog) && (
+        <PageSetupModal stylesOnly={layoutDialog==='styles'}
           setup={pageSetup}
           readOnly={readOnly}
           onApply={(next) => { updatePageSetup(next); setLayoutDialog(null); toast?.('Page setup saved for everyone on this document.', 'ok'); }}

@@ -26,6 +26,12 @@ public class SecurityConfig {
         .authorizeHttpRequests(
             auth ->
                 auth.requestMatchers(
+                        "/",
+                        "/index.html",
+                        "/codocs-site/**",
+                        "/app",
+                        "/app/**",
+                        "/join/*",
                         "/api/ping",
                         "/api/auth/signup",
                         "/api/auth/login",

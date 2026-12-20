@@ -39,3 +39,16 @@ const reopened = trailingBreak.apply(appendPage(trailingBreak.tr));
 assert.deepEqual(reopened.doc.content.content.map(n => n.type.name),
   ['paragraph', 'pageBreak', 'paragraph', 'pageBreak', 'paragraph']);
 console.log('manual page tests passed');
+
+import {manualSheets,removeSheet} from './pageRanges.js';
+const labels=doc=>manualSheets(doc).map(row=>row.label);
+assert.deepEqual(labels(state.apply(removeSheet(state.tr,0)).doc),['Page two','']);
+assert.deepEqual(labels(state.apply(removeSheet(state.tr,1)).doc),[first.textContent,'']);
+assert.deepEqual(labels(state.apply(removeSheet(state.tr,2)).doc),[first.textContent,'Page two']);
+assert.equal(removeSheet(state.tr,3),null);
+assert.equal(removeSheet(after.apply(removeSheet(after.tr,1)).tr,0),null);
+const mixed=EditorState.create({schema,doc:schema.topNodeType.create(null,[first,schema.nodes.pageBreak.create(),paragraph('delete me'),schema.nodes.pageBreak.create({kind:'section'}),paragraph('Keep')])});
+const remaining=mixed.apply(removeSheet(mixed.tr,1));
+assert.equal(remaining.doc.child(1).attrs.kind,'section');
+assert.deepEqual(labels(remaining.doc),[first.textContent,'Keep']);
+console.log('page removal tests passed');

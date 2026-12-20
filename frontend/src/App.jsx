@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import './share.css';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { api, getToken, setToken } from './api.js';
 import { getTheme, setTheme } from './theme.js';
-import Login from './components/Login.jsx';
 import Sidebar from './components/Sidebar.jsx';
 import Workspace from './components/Workspace.jsx';
 import WorkspaceTopbar from './components/WorkspaceTopbar.jsx';
-import Editor from './components/Editor.jsx';
+import Editor from './components/OnDemandEditor.jsx';
 import NewDocModal from './components/NewDocModal.jsx';
 import DocDetailsModal from './components/DocDetailsModal.jsx';
 import ShareModal from './components/ShareModal.jsx';
@@ -20,6 +20,8 @@ import { DOCUMENT_LIMIT, draftTitle, readDrafts, removeDraft, writeDraft } from 
 import { clearLegacyDrafts } from './editing/legacyDrafts.js';
 import { cleanHtml } from './rich/html.js';
 import { clearAllBackups, hasAnyBackup } from './rich/localBackup.js';
+
+const Login = lazy(() => import('./components/Login.jsx'));
 
 const NAV_KEY = 'collab.sidebar';
 const readCollapsed = () => {
@@ -137,28 +139,28 @@ const guard = useCallback((err) => {
     setGuestId(draft.id);
   };
 
-  const importFile = useCallback(async (file, count = 1) => {
+  const importFile = useCallback(async (file, count = 1, onProgress) => {
     try {
       if (count > 1) throw new Error('Import one file at a time.');
-      const imported = await readImportFile(file);
+      const imported = await readImportFile(file, { onProgress });
       const html = importToHtml(imported);
       if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
       const title = draftTitle(imported.title);
       const d = await api.createDoc(title, '', html, '');
       await loadDocs();
-      toast(`Imported ${file.name}`, 'ok');
+      toast(imported.emptyScanPages ? `Imported ${file.name}. No text found on ${imported.emptyScanPages} scanned page(s).` : `Imported ${file.name}`, imported.emptyScanPages ? 'warn' : 'ok');
       open({ id: d.id, title: d.title ?? title, role: 'OWNER' });
     } catch (err) { guard(err); }
   }, [loadDocs, toast, guard, open]);
 
-  const importGuest = async (file, count) => {
+  const importGuest = async (file, count, onProgress) => {
     try {
       if (count > 1) throw new Error('Import one file at a time.');
-      const imported = await readImportFile(file);
+      const imported = await readImportFile(file, { onProgress });
       const html = importToHtml(imported);
       if (html.length > DOCUMENT_LIMIT) throw new Error('The converted document is too large. Try a smaller file.');
       createGuestDraft(draftTitle(imported.title), html);
-      toast(`Imported ${file.name}`, 'ok');
+      toast(imported.emptyScanPages ? `Imported ${file.name}. No text found on ${imported.emptyScanPages} scanned page(s).` : `Imported ${file.name}`, imported.emptyScanPages ? 'warn' : 'ok');
     } catch (err) { toast(err.message || 'Could not import this file.', 'warn'); }
   };
 
@@ -325,6 +327,7 @@ const guard = useCallback((err) => {
   useEffect(() => {
     if (!token) return undefined;
     const onKey = (e) => {
+      if (document.querySelector("dialog.guest-share[open]")) return;
       if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return;
       if (shortcutRef.current(e.code)) { e.preventDefault(); e.stopPropagation(); }
     };
@@ -342,7 +345,9 @@ const guard = useCallback((err) => {
   if (verificationToken || (!token && (loginOpen || invite))) {
     return (
       <>
-        <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); setLoginOpen(true); }} onLogin={(t, file) => { pendingImport.current = file || null; setLoginOpen(false); setToken(t); setTok(t); }} />
+        <Suspense fallback={<div className="workspace-page" role="status">Opening sign-in…</div>}>
+          <Login verificationToken={verificationToken} onVerificationDone={() => { setVerificationToken(null); setToken(null); setTok(null); setLoginOpen(true); }} onLogin={(t, file) => { pendingImport.current = file || null; setLoginOpen(false); setToken(t); setTok(t); }} />
+        </Suspense>
         {!verificationToken && <button type="button" className="secondary-btn codocs-back-guest" onClick={() => { if (invite) closeInvite(); setLoginOpen(false); setTransferDraft(null); }}>Back to guest workspace</button>}
         <Toasts items={toasts} onDismiss={dismissToast} />
       </>
@@ -350,6 +355,10 @@ const guard = useCallback((err) => {
   }
 
   if (!token) return <>
+    {transferDraft && <GuestShare theme={theme} cancel={()=>setTransferDraft(null)} login={t=>{
+      setTransferDraft(guestDraftsRef.current.find(d=>d.id===transferDraft.id)||transferDraft);
+      setToken(t);setTok(t);
+    }}/>}
     <GuestWorkspace theme={theme} onTheme={toggleTheme} drafts={guestDrafts} draft={guestDraft}
       status={guestUnsaved.has(guestId) ? 'unsaved' : 'saved'} hasUnsaved={guestUnsaved.size > 0}
       collapsed={collapsed} onToggle={toggleNav} toast={toast}
@@ -370,7 +379,7 @@ const guard = useCallback((err) => {
       onSignIn={() => { setTransferDraft(null); setLoginOpen(true); }}
       onShare={id => {
         const selected = guestDraftsRef.current.find(d => d.id === id);
-        if (selected) { setTransferDraft(selected); setLoginOpen(true); }
+        if (selected) setTransferDraft(selected);
       }}
       onImport={importGuest} />
     <Toasts items={toasts} onDismiss={dismissToast} />
@@ -457,4 +466,20 @@ const guard = useCallback((err) => {
       <Toasts items={toasts} onDismiss={dismissToast} />
     </div>
   );
+}
+
+function GuestShare({theme,cancel,login}){
+  const ref=useRef(null);
+  useEffect(()=>{
+    const dialog=ref.current;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  return <dialog ref={ref} className={'guest-share '+theme} aria-label="Share document" onCancel={cancel}
+    onClick={e=>{if(e.target===ref.current)cancel();}}>
+    <button className="share-close" aria-label="Cancel sharing" onClick={cancel}>×</button>
+    <Suspense fallback={<p>Opening sign-in…</p>}>
+      <Login sharing onLogin={token=>{if(ref.current?.open)login(token);}}/>
+    </Suspense>
+  </dialog>;
 }

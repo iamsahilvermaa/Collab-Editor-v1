@@ -8,6 +8,7 @@ export default function FileImport({ onImport }) {
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
   const inFlight = useRef(false);
   const onImportRef = useRef(onImport);
   onImportRef.current = onImport;
@@ -16,8 +17,9 @@ export default function FileImport({ onImport }) {
     if (!files?.length || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    try { await onImportRef.current(files[0], files.length); }
-    finally { inFlight.current = false; setBusy(false); }
+    setProgress(null);
+    try { await onImportRef.current(files[0], files.length, setProgress); }
+    finally { inFlight.current = false; setBusy(false); setProgress(null); }
   };
 
   useEffect(() => {
@@ -59,8 +61,9 @@ export default function FileImport({ onImport }) {
 
   return <>
     <button type="button" className="secondary-btn codocs-import" disabled={busy} onClick={() => picker.current?.click()}>
-      <Upload size={15} aria-hidden="true" /> {busy ? 'Importing…' : 'Import file'}
+      <Upload size={15} aria-hidden="true" /> {busy ? (progress ? `Reading scan ${progress.page}/${progress.pages}…` : 'Importing…') : 'Import file'}
     </button>
+    {busy && <span className="codocs-import-announcement" role="status">{progress ? `Recognizing scanned page ${progress.page} of ${progress.pages}` : 'Importing file'}</span>}
     <input type="file" aria-label="Choose file to import" ref={picker} accept={IMPORT_ACCEPT} hidden
       onChange={event => { void importOne(event.target.files); event.target.value = ''; }} />
     {dragging && <div className="codocs-drop-overlay" aria-hidden="true"><div>Drop a file to open it as a new document</div></div>}

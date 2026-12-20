@@ -126,8 +126,8 @@ function DocumentCard({ doc, layout, inTrash, menuOpen, setMenu, a, selected, on
   const moveTargets = folderOptions.filter((f) => f.id !== doc.folderId);
   return (
     <div className={`document-card ${layout === 'list' ? 'list-card' : ''} ${isSelected ? 'selected' : ''}`}>
+      <input type="checkbox" className="doc-select" checked={isSelected} onChange={toggle} aria-label={`Select ${doc.title}`} />
       <button type="button" className={`doc-open ${inTrash ? 'static' : ''}`} onClick={() => { if (!inTrash) a.open(doc); }} tabIndex={inTrash ? -1 : undefined} title={tip}>
-        <input type="checkbox" className="doc-select" checked={isSelected} onChange={toggle} aria-label={`Select ${doc.title}`} />
         <Thumb doc={doc} />
         <div className="doc-card-body">
           <div className="doc-card-title">
@@ -224,7 +224,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
     if (foldersLoaded && currentId && !folders.some((f) => f.id === currentId)) setCurrent(null);
   }, [foldersLoaded, folders, currentId]);
 
-  useEffect(() => { setSelected(new Set()); setMenu(null); setMoveMenu(null); }, [view]);
+  useEffect(() => { setSelected(new Set()); setMenu(null); setMoveMenu(null); }, [view, q, typeFilter, currentId]);
 
   // Full-text search runs on the server (title, description and the text of the page). Titles and
   // descriptions also match instantly in the browser, so a slow or failed request never empties the list.
@@ -321,19 +321,25 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
   };
 
   const moveDocToFolder = (docId, folderId) => { actions.moveToFolder?.(docId, folderId); };
-  const ownedSelection = () => docsShown.filter((d) => selected.has(d.id) && d.role === 'OWNER');
+  const pickedDocs = docsShown.filter((d) => selected.has(d.id));
+  const owned = pickedDocs.filter((d) => d.role === 'OWNER');
+  const allStarred = pickedDocs.length > 0 && pickedDocs.every((d) => d.starred);
+  const starLabel = allStarred ? 'Unstar selected' : 'Star selected';
+  const selectAll = () => {
+    setSelected(new Set(docsShown.map((d) => d.id)));
+  };
   const runOnSelected = (fn, ownedOnly = false) => {
-    const picked = ownedOnly ? ownedSelection() : docsShown.filter((d) => selected.has(d.id));
+    const picked = ownedOnly ? owned : pickedDocs;
     picked.forEach((d) => fn(d));
     setSelected(new Set());
   };
   const moveSelectedToFolder = (folderId) => {
-    ownedSelection().forEach((d) => actions.moveToFolder?.(d.id, folderId));
+    owned.forEach((d) => actions.moveToFolder?.(d.id, folderId));
     setSelected(new Set());
     setMoveMenu(null);
   };
 
-  const bulkLabel = inTrash ? 'Restore all' : 'Move all to trash';
+  const bulkLabel = inTrash ? 'Restore selected' : 'Move selected documents you own to trash';
   const bulkAction = inTrash ? actions.restore : actions.trash;
 
   const nothing = docsShown.length === 0 && foldersShown.length === 0;
@@ -353,18 +359,21 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
           <p>{subtitle}</p>
         </div>
         {!inTrash && <button type="button" className="primary-btn" onClick={onNew}><Plus size={16} /> New document</button>}
-        {selected.size > 0 && (
+        {pickedDocs.length > 0 && (
           <div className="bulk-toolbar">
-            <span>{selected.size} selected</span>
-            <button type="button" className="bare-icon" onClick={() => runOnSelected(bulkAction, !inTrash)} title={bulkLabel} aria-label={bulkLabel}>{inTrash ? <RotateCcw size={14} /> : <Trash2 size={14} />}</button>
+            <span aria-live="polite">{pickedDocs.length} selected</span>
+            {pickedDocs.length < docsShown.length && (
+              <button type="button" className="select-shown" onClick={selectAll}>Select all shown ({docsShown.length})</button>
+            )}
+            <button type="button" className="bare-icon" disabled={!inTrash && !owned.length} onClick={() => runOnSelected(bulkAction, !inTrash)} title={bulkLabel} aria-label={bulkLabel}>{inTrash ? <RotateCcw size={14} /> : <Trash2 size={14} />}</button>
             {inTrash && <button type="button" className="bare-icon danger" onClick={() => runOnSelected(actions.purge)} title="Delete forever" aria-label="Delete forever"><Trash2 size={14} /></button>}
-            {!inTrash && <button type="button" className="bare-icon" onClick={() => runOnSelected(actions.star)} title="Star selected" aria-label="Star selected"><Star size={14} /></button>}
+            {!inTrash && <button type="button" className="bare-icon" onClick={() => runOnSelected((doc) => { if (allStarred || !doc.starred) actions.star(doc); })} title={starLabel} aria-label={starLabel}><Star size={14} /></button>}
             {!inTrash && (
               <span className="bulk-move" onClick={(e) => e.stopPropagation()}>
-                <button type="button" className="bare-icon" onClick={(e) => { e.stopPropagation(); setMenu(null); setMoveMenu(moveMenu === 'bulk' ? null : 'bulk'); }} title="Move to folder" aria-label="Move to folder"><Folder size={14} /></button>
+                <button type="button" className="bare-icon" disabled={!owned.length} onClick={(e) => { e.stopPropagation(); setMenu(null); setMoveMenu(moveMenu === 'bulk' ? null : 'bulk'); }} title="Move to folder" aria-label="Move to folder"><Folder size={14} /></button>
                 {moveMenu === 'bulk' && (
                   <div className="doc-popover move-menu" role="menu">
-                    <div className="menu-title">Move {plural(ownedSelection().length, 'document')} to…</div>
+                    <div className="menu-title">Move {plural(owned.length, 'document')} to…</div>
                     <button type="button" role="menuitem" onClick={() => moveSelectedToFolder(null)}><Home size={13} /> Home (no folder)</button>
                     {folderOptions.map((f) => <button key={f.id} type="button" role="menuitem" onClick={() => moveSelectedToFolder(f.id)}><Folder size={13} /> {f.label}</button>)}
                   </div>
@@ -393,7 +402,7 @@ export default function Workspace({ view, docs, trash, folders, foldersLoaded, o
       <div className="workspace-toolbar">
         <label className="doc-search">
           <Search size={15} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title, description or text…" aria-label="Search documents" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(''); }} placeholder="Search title, description or text…" aria-label="Search documents" />
         </label>
         <div className="toolbar-end">
           {inHome && (

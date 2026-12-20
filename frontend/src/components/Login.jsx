@@ -13,7 +13,7 @@ const EMAIL_RE = /^\S+@\S+\.\S+$/;
 //   verify - email OTP after sign-up, with a resend button
 // A file dropped on the picture is handed to the app, which imports it as a new document once
 // the person is signed in (onLogin(token, file)).
-export default function Login({ onLogin, verificationToken, onVerificationDone }) {
+export default function Login({ sharing, onLogin, verificationToken, onVerificationDone }) {
   const [mode, setMode] = useState(verificationToken ? 'legacy' : 'login');
   const [step, setStep] = useState('email'); // email | password (login and signup only)
   const [email, setEmail] = useState('');
@@ -128,13 +128,13 @@ export default function Login({ onLogin, verificationToken, onVerificationDone }
       : signup ? 'Create account' : 'Sign in';
 
   return (
-    <div className="login-screen">
-      <header className="login-topbar">
-        <div className="login-brand"><span className="login-brand-mark"><BookOpen size={19} /></span><span>collab<span className="login-brand-dot">.</span></span></div>
+    <div className={sharing?"share-content":"login-screen"}>
+      {!sharing && <header className="login-topbar">
+        <div className="login-brand"><span className="login-brand-mark"><BookOpen size={19} /></span><span>CoDocs</span></div>
         <div className="login-top-note"><span className="login-live-dot" /> REAL-TIME WORKSPACE</div>
-      </header>
-      <main className="login-main login-main-split">
-        <section className="login-visual">
+      </header>}
+      <div className={sharing?"share-form":"login-main login-main-split"}>
+        {!sharing && <section className="login-visual">
           <div className="login-visual-copy">
             <span className="login-kicker">WRITE TOGETHER · BUILD TOGETHER</span>
             <h2>Ideas move<br /><span>better together.</span></h2>
@@ -170,13 +170,19 @@ export default function Login({ onLogin, verificationToken, onVerificationDone }
             <input ref={fileInputRef} type="file" accept={IMPORT_ACCEPT} className="hidden-file-input" onChange={(e) => acceptFile(e.target.files?.[0])} />
             <div className="live-chip"><span /> 3 people editing <div className="mini-avatars"><i>SV</i><i>MC</i><i>JL</i></div></div>
           </div>
-        </section>
+        </section>}
 
         <section className="login-card">
-          <div className="login-emblem"><Sparkles size={21} /></div>
-          <div className="login-kicker">YOUR WORKSPACE, REIMAGINED</div>
-          <h1>{heading}</h1>
-          <p className="login-subtitle">{subtitle}</p>
+          {sharing ? <>
+            <div className="share-label">CoDocs · Share document</div>
+            {['login','signup'].includes(mode) && <div className="share-choice">
+              <button disabled={busy} aria-pressed={!signup} onClick={()=>reset('login')}>Sign in</button>
+              <button disabled={busy} aria-pressed={signup} onClick={()=>reset('signup')}>Sign up</button>
+            </div>}
+          </> : <><div className="login-emblem"><Sparkles size={21} /></div>
+          <div className="login-kicker">YOUR WORKSPACE, REIMAGINED</div></>}
+          <h1>{sharing && mode==='login' && step==='email'?'Sign in to share':heading}</h1>
+          <p className="login-subtitle">{sharing && step==='email' && ['login','signup'].includes(mode)?'Your draft stays in this browser until you choose to copy it to your account.':subtitle}</p>
 
           {mode === 'legacy' ? (
             <div className="login-form"><button className="login-continue" type="button" onClick={() => { reset('login'); onVerificationDone?.(); }}>Back to sign in</button></div>
@@ -276,19 +282,20 @@ export default function Login({ onLogin, verificationToken, onVerificationDone }
                 ? <button type="button" className="login-link" onClick={() => reset('login')}>Use a different account</button>
                 : (step === 'email' || signup) && (
                   <div className="login-account-links">
-                    <button type="button" className="login-link" disabled={busy} onClick={() => reset(signup ? 'login' : 'signup')}>
+                    {!sharing && <button type="button" className="login-link" disabled={busy} onClick={() => reset(signup ? 'login' : 'signup')}>
                       {signup ? 'Already have an account? Sign in' : 'Create an account'}
-                    </button>
-                    {mode === 'login' && step === 'email' && <><span aria-hidden="true">·</span><button type="button" className="login-link" disabled={busy} onClick={() => reset('forgot')}>Forgot Gmail?</button></>}
+                    </button>}
+                    {mode === 'login' && step === 'email' && <>{!sharing && <span aria-hidden="true">·</span>}<button type="button" className="login-link" disabled={busy} onClick={() => reset('forgot')}>Forgot Gmail?</button></>}
                   </div>
                 )}
             </form>
           )}
           <div className="login-terms">By continuing, you agree to our <a href="#terms" onClick={(e) => e.preventDefault()}>Terms</a> and <a href="#privacy" onClick={(e) => e.preventDefault()}>Privacy Policy</a>.</div>
         </section>
-        <div className="login-footnote"><span className="login-status-dot" /> Thoughtful collaboration starts here.</div>
-      </main>
-      <footer className="login-footer"><span>© 2026 Collab Editor</span><span>Made for teams who think together</span></footer>
+
+        {!sharing && <div className="login-footnote"><span className="login-status-dot" /> Thoughtful collaboration starts here.</div>}
+      </div>
+      {!sharing && <footer className="login-footer"><span>© 2026 CoDocs</span><span>Made for teams who think together</span></footer>}
     </div>
   );
 }

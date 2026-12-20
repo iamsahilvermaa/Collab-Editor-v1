@@ -1,3 +1,4 @@
+import {mediaSource} from './media.js';
 // Helpers between the stored text and the rich editor.
 // The shared document text is now HTML produced by the editor. Documents written before that are
 // Markdown; they are converted the first time they are opened (nothing is saved until you edit).
@@ -6,7 +7,7 @@ import { renderMarkdown } from '../editing/render.js';
 
 // Editor output starts with a block tag; the old toolbar's Markdown never starts with one of these
 // (its images end in " />", the editor's end in ">").
-export const looksLikeHtml = (t) => /^\s*<(?:p|h[1-6]|ul|ol|table|blockquote|pre|hr)[\s>/]|^\s*<img\b[^>]*[^/]>/i.test(String(t ?? ''));
+export const looksLikeHtml = (t) => /^\s*<(?:p|h[1-6]|ul|ol|table|blockquote|pre|hr|video|audio)[\s>/]|^\s*<img\b[^>]*[^/]>/i.test(String(t ?? ''));
 
 export function toEditorHtml(value) {
   const v = String(value ?? '');
@@ -21,9 +22,9 @@ const KEEP = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
   'blockquote', 'hr', 'br', 'a', 'img', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'mark', 'sub', 'sup', 'span', 'div', 'label', 'input']);
 const DROP = new Set(['script', 'style', 'iframe', 'object', 'embed', 'svg', 'math', 'link', 'meta', 'form', 'base', 'noscript', 'template', 'textarea', 'select', 'button', 'title', 'head']);
 const PLAIN_ATTRS = new Set(['dir', 'data-type', 'data-checked', 'data-indent', 'data-bg', 'data-border', 'data-first-line', 'data-doc-style', 'data-page-break', 'data-footnote', 'data-endnote', 'data-equation', 'data-cite', 'data-year', 'data-ctitle', 'data-source',
-  'data-keep-together', 'data-keep-next', 'data-indent-right', 'data-border-width', 'start', 'data-width', 'data-align', 'title', 'colspan', 'rowspan', 'colwidth',
+  'data-keep-together', 'data-keep-next', 'data-indent-right', 'data-border-width', 'data-padding', 'data-border-style', 'data-height', 'data-vertical-align', 'data-edges', 'data-placement','data-flip-x','data-flip-y','data-rotation', 'data-radius', 'data-framed', 'start', 'data-width', 'data-align', 'title', 'colspan', 'rowspan', 'colwidth',
   'data-columns', 'data-orientation', 'data-margins', 'data-attachment', 'data-attach-name', 'data-attach-size', 'data-attach-type', 'data-attach-src', 'id', 'data-bookmark']);
-const STYLE_OK = new Set(['color', 'background-color', 'border-color', 'border-width', 'text-indent', 'font-size', 'font-family', 'font-weight', 'font-style', 'text-align', 'text-decoration', 'line-height',
+const STYLE_OK = new Set(['color', 'background-color', 'border-color', 'border-width', 'border-style', 'padding', 'text-indent', 'font-size', 'font-family', 'font-weight', 'font-style', 'text-align', 'text-decoration', 'line-height',
   'margin', 'margin-left', 'margin-right', 'margin-top', 'margin-bottom', 'width', 'max-width', 'min-width', 'height', 'float', 'vertical-align']);
 
 export function filterStyle(style) {
@@ -47,6 +48,15 @@ export function cleanHtml(html) {
       if (node.nodeType !== 1) continue;
       const tag = node.tagName.toLowerCase();
       if (DROP.has(tag)) continue;
+      if(tag==='video'||tag==='audio'){
+        const url=mediaSource(tag,node.getAttribute('src'));
+        if(url){
+          const clip=out.createElement(tag);
+          clip.setAttribute('src',url);clip.setAttribute('controls','');clip.setAttribute('preload','none');
+          into.appendChild(clip);
+        }
+        continue;
+      }
       if (!KEEP.has(tag)) { copy(node, into); continue; } // unknown tag: keep its text, lose the tag
       const el = out.createElement(tag);
       for (const attr of [...node.attributes]) {

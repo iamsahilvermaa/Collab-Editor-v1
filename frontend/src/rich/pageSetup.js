@@ -352,6 +352,7 @@ export function printCss(setup) {
   const { w, h } = pageDims(s);
   const m = s.margins;
   let css = `@page{size:${w}mm ${h}mm;margin:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm;${boxes(s.header, s.footer)}}`;
+  css += `:root{--sheet-width:${w}mm;--page-edge-left:${m.left}mm}`;
   // Page selectors: :first beats :left / :right, so a different first page wins over odd / even.
   if (s.oddEven) css += `@page:left{${boxes(s.headerEven, s.footerEven, { all: true })}}`;
   if (s.diffFirst) css += `@page:first{${boxes(s.headerFirst, s.footerFirst, { all: true })}}`;

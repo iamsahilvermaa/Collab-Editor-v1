@@ -1,11 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { applyUpdate } from 'yjs';
 import { ySyncPluginKey } from 'y-prosemirror';
-import { BubbleMenu, EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor } from '@tiptap/react';
 import { buildExtensions } from './extensions.js';
 import { cleanHtml, toEditorHtml } from './html.js';
 import { safeHref } from '../editing/format.js';
-import { SelectionBubble } from './Dock.jsx';
+
 import { collabExtensions } from './collab.js';
 import { seedUpdate } from './yjsSeed.js';
 import { useManualPages } from './useManualPages.js';
@@ -201,15 +201,6 @@ const RichEditor = forwardRef(function RichEditor({ collab, seedHtml = null, rea
   return (
     <>
       <EditorContent editor={editor} className="rich-root" />
-      {editor && !readOnly && (
-        <BubbleMenu
-          editor={editor}
-          tippyOptions={{ duration: 120, placement: 'top', maxWidth: 'none' }}
-          shouldShow={({ editor: e, state }) => !state.selection.empty && !e.isActive('image') && !e.isActive('codeBlock')}
-        >
-          <SelectionBubble editor={editor} onLink={onLink} />
-        </BubbleMenu>
-      )}
     </>
   );
 });

@@ -1,20 +1,16 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import {Banners} from './DesignShelf.jsx';
+import TableTools from "./TableTools.jsx";
+import { useLayoutEffect, useEffect, useReducer, useRef, useState } from 'react';
 import {
   AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Code, Eraser, Highlighter, IndentDecrease, IndentIncrease,
   Image as ImageIcon, Italic, Link2, List, ListChecks, ListOrdered, Paintbrush, Palette, Plus, Quote, Redo2, Search, Strikethrough,
-  Subscript, Superscript, Trash2, Type, Underline, Undo2,
+  PanelsTopLeft, Files, Table2, Video, Music, Printer, ChevronDown, LayoutTemplate, Subscript, Superscript, Trash2, Type, Underline, Undo2,
 } from 'lucide-react';
 import { safeImageUrl } from '../editing/format.js';
 import { makeSlugger } from '../editing/textutil.js';
-import { PAGE_COLORS, styleDocValue, styleIdOf } from './pageSetup.js';
-
-// The Dock: a floating pill at the bottom of the page instead of a ribbon across the top.
-//   left   -> undo / redo
-//   centre -> text style (opens a card), bold / italic / underline / strike, ink (colours and
-//             more marks), lists
-//   right  -> "+" insert card (table size picker, picture, link, symbols)
-// Above it, a small chip bar appears only when it is useful: table tools while the caret is in a
-// table, picture tools while a picture is selected. Selecting text also shows a tiny bubble.
+import { mediaSource } from './media.js';
+import { DOCUMENT_LIMIT } from '../docs/guestDrafts.js';
+import { PAGE_COLORS, STYLE_PRESETS,  styleDocValue, styleIdOf } from './pageSetup.js';
 
 const keep = (e) => e.preventDefault(); // buttons must not steal focus from the page
 
@@ -29,26 +25,53 @@ const FONT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48];
 const LINE_HEIGHTS = ['1', '1.15', '1.5', '2', '2.5'];
 const INK = ['#1b1c25', '#c0392b', '#d35400', '#b7791f', '#2f855a', '#2b6cb0', '#6b46c1', '#b83280', '#718096'];
 const MARKER = ['#fff0a0', '#ffd6d6', '#d9f2d9', '#d3e8ff', '#e9dcff', '#ffe3c2'];
-const BORDER = ['#b9bbcb', '#1b1c25', '#c0392b', '#2b6cb0', '#2f855a', '#6b46c1'];
-const CELL = ['#f1f1f6', '#fff0a0', '#ffd6d6', '#d9f2d9', '#d3e8ff', '#e9dcff'];
 const SYMBOLS = ['©', '®', '™', '°', '•', '–', '—', '…', '→', '←', '↑', '↓', '✓', '✗', '±', '×', '÷', '≠', '≤', '≥', '€', '£', '¥', '§', '¶', '½', '¼', '¾'];
 const SIZES = ['25%', '50%', '75%', '100%'];
 const ALIGNS = [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], ['wrapLeft', 'Wrap L'], ['wrapRight', 'Wrap R']];
 
 const norm = (s) => String(s || '').replace(/["'\s]/g, '').toLowerCase();
 
-// Re-render whenever the document or selection changes, so buttons show the right state.
+// Only publish state that can change the toolbar. Ordinary typing inside a
+// paragraph does not change its marks or its block attributes.
+function formatState(editor) {
+  const { selection, storedMarks } = editor.state;
+  const { $from, empty } = selection;
+  const path = [];
+  for (let i = 1; i <= $from.depth; i++) {
+    const n = $from.node(i);
+    path.push(n.type.name, n.attrs);
+  }
+  const inTable = editor.isActive('table');
+  const grid = [];
+  if (inTable) for (let i=1; i <= $from.depth; i++) {
+    const n=$from.node(i);
+    if (n.type.name === 'table' || n.type.name === 'tableRow') grid.push($from.index(i), n.childCount);
+  }
+  return JSON.stringify([path, (storedMarks || $from.marks()).map(m=>m.toJSON()),
+    empty, !empty ? [selection.from,selection.to,selection.node?.type.name,selection.node?.attrs.placement,selection.node?.attrs.flipX,selection.node?.attrs.flipY,selection.node?.attrs.rotation,selection.node?.attrs.width,selection.node?.attrs.align,selection.node?.attrs.radius,selection.node?.attrs.framed] : null,
+    inTable, grid, editor.can().undo(), editor.can().redo()]);
+}
+
 function useTick(editor) {
-  const [, bump] = useReducer((n) => n + 1, 0);
-  useEffect(() => {
-    if (!editor) return undefined;
-    let frame = 0;
-    const onChange = () => { // at most one re-render per animation frame, however fast you type
-      if (!frame) frame = requestAnimationFrame(() => { frame = 0; bump(); });
+  const [, bump] = useReducer(n=>n+1,0);
+  useEffect(()=>{
+    if (!editor || editor.isDestroyed) return;
+    let last = formatState(editor), frame = 0;
+    const update = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(()=>{
+        frame = 0;
+        if (editor.isDestroyed) return;
+        const next = formatState(editor);
+        if (next !== last || !editor.state.selection.empty || (editor.isActive('table') && editor.state.selection.$from.parentOffset === 0)) {
+          last = next;
+          bump();
+        }
+      });
     };
-    editor.on('transaction', onChange);
-    return () => { editor.off('transaction', onChange); if (frame) cancelAnimationFrame(frame); };
-  }, [editor]);
+    editor.on('transaction',update);
+    return ()=>{editor.off('transaction',update); cancelAnimationFrame(frame);};
+  },[editor]);
 }
 
 function Key({ label, on, off, onClick, children, className = '' }) {
@@ -103,6 +126,7 @@ function TableGrid({ onPick }) {
               className={`tcell ${r <= hot.r && c <= hot.c ? 'hot' : ''}`}
               aria-label={`${r} rows by ${c} columns`}
               onMouseDown={keep}
+              onFocus={() => setHot({ r, c })}
               onMouseEnter={() => setHot({ r, c })}
               onClick={() => onPick(r, c)}
             />
@@ -209,71 +233,58 @@ function insertOrUpdateToc(editor) {
   return !!tocAt;
 }
 
-// Anchored card that opens above its button.
+// Keep dropdowns inside the viewport even when the toolbar scrolls sideways.
 function Anchor({ id, open, setOpen, side = 'center', button, children }) {
-  return (
-    <div className={`dk-anchor ${side}`}>
-      {button(open === id, () => setOpen(open === id ? null : id))}
-      {open === id && <div className={`dk-card ${side}`} role="dialog">{children}</div>}
-    </div>
-  );
+  const anchor = useRef(null);
+  const panel = useRef(null);
+  const active = open === id;
+  useLayoutEffect(()=>{
+    if (!active) return;
+    const place = () => {
+      const box = anchor.current.getBoundingClientRect();
+      const el = panel.current;
+      const left = Math.min(window.innerWidth-el.offsetWidth-10,box.left+box.width/2-el.offsetWidth/2);
+      Object.assign(el.style,{left:Math.max(10,left)+'px',top:box.bottom+9+'px',
+        maxHeight:Math.max(100,window.innerHeight-box.bottom-24)+'px'});
+    };
+    place();
+    window.addEventListener('resize',place);
+    window.addEventListener('scroll',place,true);
+    return ()=>{window.removeEventListener('resize',place);window.removeEventListener('scroll',place,true);};
+  },[active]);
+  return <div className={'dk-anchor '+side} ref={anchor}>
+    {button(active,()=>setOpen(active?null:id))}
+    {active && <div ref={panel} className="dk-card" role="dialog" aria-label={id}>{children}</div>}
+  </div>;
 }
 
-// ---- Table and picture chips ----------------------------------------------------------------------
-function TableChips({ editor }) {
-  const run = (fn) => () => fn(editor.chain().focus()).run();
-  const cellColor = editor.getAttributes('tableCell').backgroundColor || editor.getAttributes('tableHeader').backgroundColor;
-  const borderColor = editor.getAttributes('tableCell').borderColor || editor.getAttributes('tableHeader').borderColor;
-  return (
-    <div className="chips" role="toolbar" aria-label="Table tools">
-      <span className="chip-title">Table</span>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.addRowBefore())}>Row above</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.addRowAfter())}>Row below</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.addColumnBefore())}>Col left</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.addColumnAfter())}>Col right</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.mergeCells())}>Merge</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.splitCell())}>Split</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.toggleHeaderRow())}>Header row</button>
-      <span className="chip-sep" />
-      <Swatches
-        colors={CELL}
-        current={cellColor}
-        clearLabel="No cell color"
-        onPick={(c) => editor.chain().focus().setCellAttribute('backgroundColor', c).run()}
-        onClear={() => editor.chain().focus().setCellAttribute('backgroundColor', null).run()}
-      />
-      <span className="chip-sep" />
-      <span className="chip-title">Border</span>
-      <Swatches
-        colors={BORDER}
-        current={borderColor}
-        clearLabel="Default border"
-        onPick={(c) => editor.chain().focus().setCellAttribute('borderColor', c).run()}
-        onClear={() => editor.chain().focus().setCellAttribute('borderColor', null).run()}
-      />
-      <button type="button" className="cp" onMouseDown={keep} onClick={() => editor.chain().focus().setCellAttribute('borderColor', 'transparent').run()}>No border</button>
-      <span className="chip-sep" />
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.deleteRow())}>Delete row</button>
-      <button type="button" className="cp" onMouseDown={keep} onClick={run((c) => c.deleteColumn())}>Delete col</button>
-      <button type="button" className="cp danger" onMouseDown={keep} onClick={run((c) => c.deleteTable())}><Trash2 size={13} /> Table</button>
-    </div>
-  );
-}
-
-function ImageChips({ editor }) {
+function ImageChips({ editor, replace, cropImage }) {
   const attrs = editor.getAttributes('image');
   const set = (patch) => editor.chain().focus().updateAttributes('image', patch).run();
   return (
-    <div className="chips" role="toolbar" aria-label="Picture tools">
-      <span className="chip-title">Picture</span>
-      {SIZES.map((w) => (
-        <button key={w} type="button" className={`cp ${attrs.width === w ? 'on' : ''}`} onMouseDown={keep} onClick={() => set({ width: w })}>{w}</button>
-      ))}
-      <span className="chip-sep" />
-      {ALIGNS.map(([id, label]) => (
-        <button key={id} type="button" className={`cp ${attrs.align === id ? 'on' : ''}`} onMouseDown={keep} onClick={() => set({ align: id })}>{label}</button>
-      ))}
-      <span className="chip-sep" />
+    <div className="chips" role="group" aria-label="Picture tools">
+      {attrs.placement && <button type="button" className="cp" onMouseDown={keep} onClick={()=>set({placement:null,align:'center'})}>Reset position</button>}
+      <button type="button" className="cp" onMouseDown={keep} onClick={replace}>Replace</button>
+      {attrs.src?.startsWith('data:image/') && <button type="button" className="cp" onMouseDown={keep} onClick={cropImage}>Crop</button>}
+      <button type="button" className="cp" onMouseDown={keep} onClick={()=>set({rotation:((attrs.rotation||0)+90)%360})}>Rotate 90°</button>
+      {['flipX','flipY'].map((axis,i)=><button key={axis} className="cp" aria-pressed={!!attrs[axis]} onMouseDown={keep} onClick={()=>set({[axis]:!attrs[axis]})}>{i?'Flip vertical':'Flip horizontal'}</button>)}
+      <select aria-label="Picture corners"  value={attrs.radius||'4px'} onChange={e=>set({radius:e.target.value})}>
+        {['0px','4px','12px','24px'].map(r=><option key={r} value={r}>Corners {r}</option>)}
+      </select>
+      <button type="button" className="cp" aria-pressed={!!attrs.framed} onMouseDown={keep} onClick={()=>set({framed:!attrs.framed})}>Border</button>
+      <select aria-label="Picture width" value={attrs.width||'100%'} onChange={e=>set({width:e.target.value})}>
+        {[...new Set([attrs.width,...SIZES])].filter(Boolean).map(w=><option key={w} value={w}>Width {w}</option>)}
+      </select>
+      <select aria-label="Picture alignment" value={attrs.placement?(attrs.placement.x===0?'edgeLeft':attrs.placement.x===1?'edgeRight':'free'):attrs.align||'center'} onChange={e=>{
+        const align=e.target.value;
+        if(align==='edgeLeft'||align==='edgeRight')set({placement:{x:align==='edgeLeft'?0:1,y:attrs.placement?.y||0}});
+        else set({align,placement:null});
+      }}>
+        <option value="free" disabled>Free position</option>
+        <option value="edgeLeft">Left page edge</option>
+        <option value="edgeRight">Right page edge</option>
+        {ALIGNS.map(([id,label])=><option key={id} value={id}>{label}</option>)}
+      </select>
       <input
         key={`${attrs.src}|${attrs.alt}`}
         className="chip-input"
@@ -440,21 +451,7 @@ function CropDialog({ crop, onChange, onCrop, onCancel }) {
     </div>
   );
 }
-export function SelectionBubble({ editor, onLink }) {
-  useTick(editor);
-  return (
-    <div className="bubble" role="toolbar" aria-label="Quick format">
-      <Key label="Bold" on={editor.isActive('bold')} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={15} /></Key>
-      <Key label="Italic" on={editor.isActive('italic')} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={15} /></Key>
-      <Key label="Underline" on={editor.isActive('underline')} onClick={() => editor.chain().focus().toggleUnderline().run()}><Underline size={15} /></Key>
-      <Key label="Highlight" on={editor.isActive('highlight')} onClick={() => editor.chain().focus().toggleHighlight({ color: MARKER[0] }).run()}><Highlighter size={15} /></Key>
-      <Key label="Link" on={editor.isActive('link')} onClick={onLink}><Link2 size={15} /></Key>
-    </div>
-  );
-}
-
-// ---- The Dock -------------------------------------------------------------------------------------
-export default function Dock({ editor, canEdit, styles = [], pageColor = '', onPage, onLink, onInsert, toast }) {
+export default function Dock({ setup, change, choose, preview, print, ruler, toggleRuler, addPage, showStyles, editor, canEdit, styles = [], onLink, onInsert, toast }) {
   useTick(editor);
   const [open, setOpen] = useState(null); // which card is open: 'style' | 'ink' | 'insert' | null
   const [imgUrl, setImgUrl] = useState('');
@@ -462,6 +459,24 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
   const [crop, setCrop] = useState(null); // { src, name, img, rect: {x,y,w,h}, natural: {w,h}, scale }
   const wrap = useRef(null);
   const fileRef = useRef(null);
+  const replacing = useRef(null);
+  const [tab,setTab]=useState('Text');
+  const [clipUrl,setClipUrl]=useState('');
+  const clipFile=useRef(null);
+  const row=useRef(null);
+  const picture=editor?.isActive('image');
+  const table=editor?.isActive('table');
+  const context=picture||editor?.isActive('mediaClip')?'Media':table?'Table':'';
+  const selectTab=name=>{setTab(name);setOpen(null);choose('');setPainter(null);};
+  useEffect(()=>{
+    if(context){setTab(context);setOpen(null);setPainter(null);}
+    else setTab(current=>['Media','Table'].includes(current)?'Text':current);
+  },[context]);
+  useLayoutEffect(()=>{
+    if(row.current)row.current.scrollLeft=0;
+    wrap.current?.querySelector('.ribbon-tabs [aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[tab,context]);
+  useEffect(()=>{if(!canEdit){setPainter(null);setCrop(null);setOpen(null);}},[canEdit]);
 
   // Format painter: after picking up a look, the next text you select with the mouse gets it.
   useEffect(() => {
@@ -531,9 +546,18 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
   };
 
   const addImage = (src, alt = '') => {
+    if (!crop) replacing.current=null;
     const safe = safeImageUrl(src);
     if (!safe) { toast?.('Use an address that starts with https:// or pick a file from your device.', 'warn'); return; }
-    chain().setImage({ src: safe, alt }).run();
+    if (!editor.isEditable) return;
+    if (replacing.current) {
+      if (editor.state.selection.node !== replacing.current) {
+        toast?.('The selected image changed. Please select it again.', 'warn');
+        return;
+      }
+      chain().updateAttributes('image',{src:safe,alt,rotation:0,flipX:false,flipY:false}).run();
+    } else chain().setImage({ src: safe, alt }).run();
+    replacing.current=null;
     setOpen(null);
     setImgUrl('');
   };
@@ -542,8 +566,11 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    await prepareCrop(file);
+  };
+  const prepareCrop = async (file) => {
     try {
-      const src = await fileToDataUrl(file);
+      const src = file ? await fileToDataUrl(file) : replacing.current.attrs.src;
       const img = await new Promise((res, rej) => {
         const i = new window.Image();
         i.onload = () => res(i);
@@ -552,7 +579,7 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
       });
       const natural = { w: img.naturalWidth || img.width, h: img.naturalHeight || img.height };
       const scale = Math.min(1, 600 / Math.max(natural.w, natural.h));
-      setCrop({ src, name: file.name.replace(/\.[^.]+$/, ''), img, natural, scale,
+      setCrop({ src, name: !file ? replacing.current.attrs.alt || "" : file.name.replace(/\.[^.]+$/, ''), img, natural, scale,
         rect: { x: 0, y: 0, w: natural.w, h: natural.h } });
       setOpen(null);
     } catch (err) {
@@ -560,20 +587,41 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
     }
   };
 
-  const inTable = editor.isActive('table');
-  const onImage = editor.isActive('image');
-
-  return (
-    <div className={`dock-wrap ${off ? 'is-off' : ''}`} ref={wrap}>
-      {!off && inTable && <TableChips editor={editor} />}
-      {!off && onImage && <ImageChips editor={editor} />}
-
-      <div className="dock" role="toolbar" aria-label="Formatting dock">
-        <div className="dk-group">
+  const active=off?'Layout':tab;
+  const action=(label,run,icon)=> <button key={label} type="button" className="cp ribbon-action" onMouseDown={keep} onClick={()=>{setOpen(null);run();}}>{icon}{label}</button>;
+  const menu=(label,children)=> <Anchor id={label} open={open} setOpen={setOpen}
+    button={(expanded,toggle)=><button type="button" className="cp ribbon-action" aria-expanded={expanded} onMouseDown={keep} onClick={toggle}>{label}<ChevronDown size={13}/></button>}>
+    <div className="ribbon-menu">{children}</div>
+  </Anchor>;
+  const addClip=(kind,url)=>{
+    if(editor.isDestroyed||!editor.isEditable)return;
+    const src=mediaSource(kind,url);
+    if(!src)return toast?.('Use a direct HTTPS media URL or a supported clip.','warn');
+    if(editor.getHTML().length+src.length+150>DOCUMENT_LIMIT)return toast?.('This clip exceeds the document limit. Use an HTTPS link.','warn');
+    chain().insertContent([{type:'mediaClip',attrs:{kind,src}},{type:'paragraph'}]).run();
+    setClipUrl('');setOpen(null);
+  };
+  function loadClip(e){
+    const file=e.target.files?.[0];e.target.value='';
+    if(!file)return;
+    if(file.size>600000)return toast?.('For clips over 600 KB use a direct HTTPS link.','warn');
+    const reader=new FileReader();
+    reader.onload=()=>addClip(file.type.split('/')[0],reader.result);
+    reader.onerror=()=>toast?.('Cannot read this file.','warn');
+    reader.readAsDataURL(file);
+  }
+  return (<div ref={wrap} className="ribbon">
+    {!off && <nav className="ribbon-tabs" aria-label="Editor tools">
+      {[['Text',Type],['Insert',Plus],['Media',ImageIcon],['Table',Table2],['Layout',PanelsTopLeft],['Themes',Palette]].map(([name,Icon])=>
+        <button type="button" key={name} aria-pressed={active===name} onMouseDown={keep} onClick={()=>selectTab(name)}><Icon size={16}/>{name}</button>)}
+    </nav>}
+    <div className="dock-wrap">
+      <div className="dock" ref={row} role="toolbar" aria-label={active+' tools'}>
+        {!off &&         <div className="dk-group">
           <Key label="Undo (Ctrl+Z)" off={off || !editor.can().undo()} onClick={() => chain().undo().run()}><Undo2 size={16} /></Key>
           <Key label="Redo (Ctrl+Y)" off={off || !editor.can().redo()} onClick={() => chain().redo().run()}><Redo2 size={16} /></Key>
-        </div>
-
+        </div>}
+        {active==='Text' && <>
         <div className="dk-group">
           <Anchor
             id="style"
@@ -602,21 +650,11 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
               <button type="button" className={`blk mono ${editor.isActive('codeBlock') ? 'on' : ''}`} onMouseDown={keep} onClick={() => chain().toggleCodeBlock().run()}>Code block</button>
             </div>
 
-            <div className="card-label">Font</div>
-            <div className="card-row">
-              <select aria-label="Font" value={familyValue} onChange={(e) => (e.target.value ? chain().setFontFamily(e.target.value).run() : chain().unsetFontFamily().run())}>
-                <option value="">Default font</option>
-                {FONT_FAMILIES.map((f) => <option key={f.css} value={f.css}>{f.label}</option>)}
-              </select>
-              <button type="button" className="step" aria-label="Smaller text" onMouseDown={keep} onClick={() => stepSize(-1)}>−</button>
-              <select aria-label="Font size" value={sizeNow || ''} onChange={(e) => (e.target.value ? chain().setFontSize(`${e.target.value}px`).run() : chain().unsetFontSize().run())}>
-                <option value="">Auto</option>
-                {FONT_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <button type="button" className="step" aria-label="Larger text" onMouseDown={keep} onClick={() => stepSize(1)}>+</button>
-            </div>
-
-            <div className="card-label">Paragraph</div>
+            </Anchor>
+        </div>
+        <div className="dk-group">
+          <Anchor id="Paragraph" open={open} setOpen={setOpen} button={(expanded,toggle)=><button className="cp ribbon-action" aria-expanded={expanded} onMouseDown={keep} onClick={toggle}>Paragraph <ChevronDown size={13}/></button>}>
+            <div className="card-label">Alignment and spacing</div>
             <div className="card-row">
               {[['left', AlignLeft], ['center', AlignCenter], ['right', AlignRight], ['justify', AlignJustify]].map(([a, Icon]) => (
                 <Key key={a} label={`Align ${a}`} on={editor.isActive({ textAlign: a })} onClick={() => chain().setTextAlign(a).run()}><Icon size={15} /></Key>
@@ -658,17 +696,21 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
               </div>
             </div>
 
-            <div className="card-label">Page color (whole document)</div>
-            <div className="swatches">
-              {PAGE_COLORS.map((p) => (
-                <button key={p.value || 'default'} type="button" className={`swatch ${pageColor === p.value ? 'on' : ''}`} style={{ background: p.value || '#ffffff' }} title={p.label} aria-label={`${p.label} page`} onMouseDown={keep} onClick={() => onPage(p.value)} />
-              ))}
-            </div>
-            <button type="button" className="cp" onMouseDown={keep} onClick={() => window.print()}>
-              <Search size={14} /> Print preview
-            </button>
           </Anchor>
         </div>
+
+            <div className="dk-group font-controls">
+              <select aria-label="Font" value={familyValue} onChange={(e) => (e.target.value ? chain().setFontFamily(e.target.value).run() : chain().unsetFontFamily().run())}>
+                <option value="">Default font</option>
+                {FONT_FAMILIES.map((f) => <option style={{fontFamily:f.css}} key={f.css} value={f.css}>{f.label}</option>)}
+              </select>
+              <button type="button" className="step" aria-label="Smaller text" onMouseDown={keep} onClick={() => stepSize(-1)}>−</button>
+              <select aria-label="Font size" value={sizeNow || ''} onChange={(e) => (e.target.value ? chain().setFontSize(`${e.target.value}px`).run() : chain().unsetFontSize().run())}>
+                <option value="">Auto</option>
+                {FONT_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <button type="button" className="step" aria-label="Larger text" onMouseDown={keep} onClick={() => stepSize(1)}>+</button>
+            </div>
 
         <div className="dk-group">
           <Key label="Bold (Ctrl+B)" on={editor.isActive('bold')} off={off} onClick={() => chain().toggleBold().run()}><Bold size={16} /></Key>
@@ -716,7 +758,6 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
               <Key label="Subscript" on={editor.isActive('subscript')} onClick={() => chain().toggleSubscript().run()}><Subscript size={15} /></Key>
               <Key label="Superscript" on={editor.isActive('superscript')} onClick={() => chain().toggleSuperscript().run()}><Superscript size={15} /></Key>
               <Key label="Inline code" on={editor.isActive('code')} onClick={() => chain().toggleCode().run()}><Code size={15} /></Key>
-              <Key label="Code block" on={editor.isActive('codeBlock')} onClick={() => chain().toggleCodeBlock().run()}><Code size={15} /></Key>
               <Key label="Clear formatting" onClick={() => chain().unsetAllMarks().run()}><Eraser size={15} /></Key>
             </div>
           </Anchor>
@@ -729,70 +770,90 @@ export default function Dock({ editor, canEdit, styles = [], pageColor = '', onP
           <Key label="Checklist" on={editor.isActive('taskList')} off={off} onClick={() => chain().toggleTaskList().run()}><ListChecks size={16} /></Key>
         </div>
 
-        <div className="dk-group">
-          <Anchor
-            id="insert"
-            open={open}
-            setOpen={setOpen}
-            side="right"
-            button={(isOpen, toggle) => (
-              <button type="button" className={`dk-plus ${isOpen ? 'on' : ''}`} disabled={off} title="Insert" aria-label="Insert" aria-expanded={isOpen} onMouseDown={keep} onClick={toggle}>
-                <Plus size={17} /> <span>Insert</span>
-              </button>
-            )}
-          >
-            <div className="card-label">Table</div>
-            <TableGrid onPick={(r, c) => { chain().insertTable({ rows: r, cols: c, withHeaderRow: true }).run(); setOpen(null); }} />
-
-            <div className="card-label">Picture</div>
-            <div className="card-row">
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => fileRef.current?.click()}><ImageIcon size={14} /> From this device</button>
-            </div>
-            <div className="card-row">
-              <input
-                className="chip-input grow"
-                aria-label="Picture address"
-                placeholder="https://… picture address"
-                value={imgUrl}
-                onChange={(e) => setImgUrl(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addImage(imgUrl); } }}
-              />
-              <button type="button" className="cp" disabled={!imgUrl.trim()} onMouseDown={keep} onClick={() => addImage(imgUrl)}>Add</button>
-            </div>
-            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={onFile} />
-
-            <div className="card-label">Other</div>
-            <div className="card-row wrap">
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onLink(); }}><Link2 size={14} /> Link</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('bookmark'); }}>Bookmark</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { const updated = insertOrUpdateToc(editor); setOpen(null); toast?.(updated ? 'Table of contents updated.' : 'Table of contents inserted.', 'ok'); }}>Contents</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().setHorizontalRule().run(); setOpen(null); }}>Divider</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().toggleBlockquote().run(); setOpen(null); }}><Quote size={14} /> Quote</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => chain().insertContent(new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })).run()}>Date</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => chain().insertContent(new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })).run()}>Time</button>
-            </div>
-
-            <div className="card-label">Page layout and references</div>
-            <div className="card-row wrap">
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { chain().insertPageBreak('page').run(); setOpen(null); }}>Page break</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('section'); }}>{editor.isActive('pageBreak') && editor.getAttributes('pageBreak').kind === 'section' ? 'Section settings…' : 'Section break…'}</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('footnote'); }}>Footnote</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('endnote'); }}>Endnote</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('citation'); }}>Citation</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('bibliography'); }}>References list</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('equation'); }}>Equation</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('attachment'); }}>Attachment</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('pageNumber'); }}>Page numbers</button>
-              <button type="button" className="cp" onMouseDown={keep} onClick={() => { setOpen(null); onInsert?.('pageSetup'); }}>Page setup…</button>
-            </div>
-
-            <div className="card-label">Symbols</div>
-            <div className="symbols">
-              {SYMBOLS.map((s) => <button key={s} type="button" onMouseDown={keep} onClick={() => chain().insertContent(s).run()}>{s}</button>)}
-            </div>
-          </Anchor>
-        </div>
+        </>}
+        {active==='Insert' && <>
+          {action('Templates',()=>choose('Templates'),<LayoutTemplate size={16}/>)}
+          {action('Link',onLink,<Link2 size={15}/>)}
+          {action('Divider',()=>chain().setHorizontalRule().run())}
+          {action('Equation',()=>onInsert('equation'))}
+          {menu('References',<>
+            {action('Bookmark',()=>onInsert('bookmark'))}
+            {action('Table of contents',()=>insertOrUpdateToc(editor))}
+            {action('Footnote',()=>onInsert('footnote'))}
+            {action('Endnote',()=>onInsert('endnote'))}
+            {action('Citation',()=>onInsert('citation'))}
+            {action('References list',()=>onInsert('bibliography'))}
+          </>)}
+          {menu('Fields',<>
+            {action('Date',()=>chain().insertContent(new Date().toLocaleDateString()).run())}
+            {action('Time',()=>chain().insertContent(new Date().toLocaleTimeString()).run())}
+          </>)}
+          {menu('Symbols',<div className="symbols">{SYMBOLS.map(s=>action(s,()=>chain().insertContent(s).run()))}</div>)}
+        </>}
+        {active==='Media' && (picture ?
+          <ImageChips editor={editor} replace={()=>{replacing.current=editor.state.selection.node;fileRef.current?.click();}}
+            cropImage={()=>{replacing.current=editor.state.selection.node;prepareCrop(null);}}/>
+          : <>
+            {action('Photo',()=>{replacing.current=null;fileRef.current?.click();},<ImageIcon size={16}/>)}
+            {menu('Image URL',<>
+              <input className="chip-input" aria-label="Picture address" placeholder="https://… image" value={imgUrl} onChange={e=>setImgUrl(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')addImage(imgUrl)}}/>
+              {action('Insert image',()=>addImage(imgUrl))}
+            </>)}
+            {menu('Video & audio',<>
+              <small>MP4, WebM, Ogg, MP3, M4A or WAV · up to 600 KB per clip, subject to document space.</small>
+              {action('Choose clip',()=>clipFile.current?.click(),<Video size={16}/>)}
+              <small>For larger files, use a direct HTTPS link.</small>
+              <input className="chip-input" aria-label="Media address" placeholder="https://…" value={clipUrl} onChange={e=>setClipUrl(e.target.value)}/>
+              {action('Insert video',()=>addClip('video',clipUrl.trim()),<Video size={16}/>)}
+              {action('Insert audio',()=>addClip('audio',clipUrl.trim()),<Music size={16}/>)}
+            </>)}
+            {action('Attachment',()=>onInsert('attachment'))}
+            {menu('Banners',<Banners editor={editor} close={()=>setOpen(null)}/>)}
+          </>)}
+        {active==='Table' && (table?
+          <TableTools editor={editor} Anchor={Anchor} open={open} setOpen={setOpen}/>
+          : <>
+            {menu('Insert table',<TableGrid onPick={(rows,cols)=>{chain().insertTable({rows,cols,withHeaderRow:true}).run();setOpen(null);}}/>)}
+            {[
+              ['Roadmap','#e7dfff',['Milestone','Owner','Due date']],
+              ['Budget','#d5f2eb',['Item','Quantity','Cost','Total']],
+              ['Comparison','#ffe3cb',['Feature','Option A','Option B']]
+            ].map(([name,color,cols])=>action(name,()=>{
+              const row='<tr>'+cols.map(()=>'<td><p></p></td>').join('')+'</tr>';
+              chain().insertContent('<table><tbody><tr>'+cols.map(col=>'<th data-bg="'+color+'"><p>'+col+'</p></th>').join('')+'</tr>'+row.repeat(3)+'</tbody></table>').run();
+            },<span className="table-sample" style={{backgroundColor:color}}/>))}
+          </>)}
+        {active==='Layout' && <>
+          {action('Pages',()=>choose('Pages'),<Files size={15}/>)}
+          {!off && <>
+            {action('Add page',addPage,<Plus size={15}/>)}
+            {action('Margins & setup',()=>onInsert('pageSetup'))}
+            {menu('Page color',<div className="paper-palette">
+              {[...PAGE_COLORS,{value:'#f4efff',label:'Lavender'},{value:'#ffe7df',label:'Peach'}].map(c=>
+                <button key={c.label} aria-pressed={setup.pageColor===c.value} onClick={()=>{change({pageColor:c.value});setOpen(null);}}><i style={{background:c.value||'#fff'}}/>{c.label}</button>)}
+            </div>)}
+            {menu('Breaks',<>
+              {action('Page break',()=>chain().insertPageBreak('page').run())}
+              {action('Section break',()=>onInsert('section'))}
+            </>)}
+            {action('Page numbers',()=>onInsert('pageNumber'))}
+          </>}
+          <button className="cp ruler-toggle" aria-pressed={ruler} onClick={toggleRuler}>Ruler</button>
+          {action('Print preview',preview)}
+          {action('Print',print,<Printer size={15}/>)}
+        </>}
+        {active==='Themes' && <>
+          {STYLE_PRESETS.map(({id,label,values})=>{
+            const tint={classic:'#ffffff',modern:'#e9f1fb',compact:'#e8f5ec',manuscript:'#fbf5e6'}[id];
+            return action(label,()=>change({...values,pageColor:tint}),<span className="theme-sample" style={{background:tint,fontFamily:values.bodyFont==='sans'?'sans-serif':'Georgia'}}>Aa</span>);
+          })}
+          {action('Typography & styles',showStyles)}
+          {action('Reset theme',()=>change({bodyFont:'',bodySize:0,bodyLine:0,bodyGap:null,pageColor:''}))}
+        </>}
       </div>
+    </div>
+    <input hidden ref={clipFile} type="file" accept="video/mp4,video/webm,video/ogg,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm" onChange={loadClip}/>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden onChange={onFile} />
       {crop && <CropDialog crop={crop} onChange={setCrop} onCrop={(url, name) => { addImage(url, name); setCrop(null); }} onCancel={() => setCrop(null)} />}
     </div>
   );
