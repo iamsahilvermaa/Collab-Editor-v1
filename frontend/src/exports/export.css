@@ -1,0 +1,59 @@
+dialog.cd-export{
+  --paper-bg:#232139;--accent:#c6b3ff;--label:#f8f6ff;--sub:#c2bbdc;
+  --wash:radial-gradient(at 4% 100%,#282a5e,transparent 58%),linear-gradient(124deg,#17172a,#30234e);
+  margin:auto;position:fixed;inset:0;border:0;padding:0;background:transparent;color:var(--label);
+  width:min(810px,94vw);max-width:none;max-height:92dvh;overflow:auto;border-radius:29px;
+  box-shadow:0 30px 120px #15113652;font-family:inherit;
+}
+.light dialog.cd-export{
+  --paper-bg:white;--accent:#6742e8;--label:#20183d;--sub:#625b80;
+  --wash:radial-gradient(at 0% 100%,#cdf3ff,transparent 52%),radial-gradient(at 94% 2%,#f7dffd,transparent 45%),linear-gradient(135deg,#e0d6ff,#faf9ff 49%,#d1c2ff);
+}
+.cd-export::backdrop{background:#100c2878;backdrop-filter:blur(7px)}
+.cd-export-inner{position:relative;background:var(--wash);text-align:center;padding:39px 40px 21px}
+.cd-export h2{color:var(--label);margin:0 24px;font:800 clamp(27px,4vw,41px)/1.16 Manrope,sans-serif;letter-spacing:-.045em}
+.cd-export h2 span{color:var(--accent)}
+.cd-export p{color:var(--sub);margin:8px auto 26px;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:90%}
+.cd-export button{font-family:inherit;color:inherit;display:flex;align-items:center;justify-content:center;background:transparent;border:0;gap:9px;cursor:pointer}
+.cd-export button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.cd-export button:disabled{opacity:.62;cursor:progress}
+.cd-export .cd-export-close{position:absolute;right:16px;top:15px;border-radius:50%;background:var(--paper-bg);width:35px;height:35px;padding:0}
+.cd-formats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.cd-export .cd-choice{
+  --file:#d93755;--tint:#ffe5eb;
+  flex-direction:column;padding:10px 10px 0;gap:0;border-radius:21px;background:var(--paper-bg);
+  box-shadow:0 8px 21px #31216b22,0 2px 4px #3921680d;transition:transform .22s,box-shadow .22s;
+}
+.cd-choice[data-format="DOCX"]{--file:#245fde;--tint:#e1ebff}
+.cd-choice[data-format="TXT"]{--file:#6741e9;--tint:#eee8ff}
+.cd-tile{width:100%;display:grid;place-items:center;aspect-ratio:1.08;border-radius:14px;background:var(--tint)}
+.cd-paper{position:relative;width:51%;aspect-ratio:.76;border-radius:8%;padding:13% 7% 0;background:white;box-shadow:0 9px 15px #27124a24;transform:rotate(-8deg);transition:transform .22s}
+.cd-paper i{display:block;height:6%;background:var(--file);opacity:.24;border-radius:8px;margin:0 0 9%}
+.cd-paper i:first-child{width:82%;opacity:.85}
+.cd-paper i:last-of-type{width:65%}
+.cd-paper b{position:absolute;left:-14%;bottom:10%;background:var(--file);color:white;border-radius:9px;width:97%;height:31%;display:grid;place-items:center;font:800 clamp(15px,2.9vw,24px)/1 Manrope,sans-serif;box-shadow:0 5px 12px #27124a21}
+.cd-choice-label{min-height:66px;font-weight:700;font-size:clamp(14px,1.9vw,17px);display:flex;align-items:center;gap:9px}
+.cd-choice-label svg{color:var(--file)}
+.cd-choice:is(:hover,:focus-visible):enabled{transform:translateY(-8px);box-shadow:0 16px 28px #31216b33,0 0 0 2px var(--file)}
+.cd-choice:is(:hover,:focus-visible) .cd-paper{transform:rotate(-3deg) scale(1.05)}
+.cd-export-foot{display:flex;justify-content:center;align-items:center;margin-top:16px;min-height:36px;color:var(--sub);font-size:14px}
+.cd-export-foot button{padding:8px 13px;border-radius:10px;font-size:14px}
+.cd-export-foot button:hover{background:var(--paper-bg)}
+.export-pdf-help{padding:10px 12px;margin:0 0 12px;border-radius:10px;background:var(--active-tool,#eee9ff);color:var(--ink-tool,#6546cf);font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .cd-export-inner{padding:44px 18px 13px}
+ .cd-export p{margin-bottom:17px}
+ .cd-formats{grid-template-columns:1fr;gap:11px}
+ .cd-export .cd-choice{flex-direction:row;justify-content:flex-start;gap:18px;padding:8px;border-radius:16px}
+ .cd-tile{width:82px;aspect-ratio:1.1}
+ .cd-paper b{font-size:10px;border-radius:4px}
+ .cd-choice-label{font-size:17px}
+ .cd-choice:is(:hover,:focus-visible):enabled{transform:none}
+}
+@media(prefers-reduced-motion:no-preference){
+ .cd-export[open] .cd-choice{animation:cd-enter .33s cubic-bezier(.22,.82,.32,1.22) backwards}
+ .cd-export[open] .cd-choice:nth-child(2){animation-delay:65ms}
+ .cd-export[open] .cd-choice:nth-child(3){animation-delay:130ms}
+ @keyframes cd-enter{from{opacity:0;transform:translateY(22px) scale(.91)}}
+}
+@media(prefers-reduced-motion:reduce){.cd-export .cd-choice,.cd-paper{transition:none}}

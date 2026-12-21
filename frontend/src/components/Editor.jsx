@@ -483,15 +483,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                 <div className="doc-popover file-pop" role="menu" onClick={(e) => e.stopPropagation()}>
                   <button type="button" role="menuitem" onClick={() => {setMenuOpen(false);onShortcuts();}}>Keyboard shortcuts</button>
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); copy(); }}><Copy size={14} /> Copy all text</button>
-                  <button type="button" role="menuitem" onClick={() => {
-                    setMenuOpen(false);
-                    const link = document.createElement('a');
-                    link.href = URL.createObjectURL(new Blob([buildPrintHtml()], { type: 'text/html' }));
-                    link.download = `${doc.title || 'document'}.html`;
-                    link.click();
-                    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-                  }}><Download size={14} /> Download formatted copy</button>
-                  {exportsMenu.buttons}
+                  {exportsMenu.trigger}
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(doc); }}><Copy size={14} /> Make a copy</button>
                   {canEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDetails(doc); }}><Pencil width={14} height={14} /> Rename / description</button>}
                   {role === 'OWNER' && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(doc); }}><Trash2 size={14} /> Move to trash</button>}
@@ -723,6 +715,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
           onClose={() => { setLayoutDialog(null); richRef.current?.focus(); }}
         />
       )}
+      {exportsMenu.dialog}
       {printPreview && (
         <div className="modal-backdrop" onClick={closePrintPreview}>
           <div className="modal" style={{ width: 'min(1000px, 96vw)', height: '90vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
