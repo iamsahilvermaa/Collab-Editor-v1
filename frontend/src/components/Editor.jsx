@@ -1,3 +1,4 @@
+import { useExports } from '../exports/ExportMenu.jsx';
 import Meet from '../meet/Meet.jsx';
 import Pages from '../rich/Pages.jsx';
 import '../rich/layoutPolish.css';
@@ -450,13 +451,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
   };
 
   const copy = () => navigator.clipboard?.writeText(richRef.current?.getText() || '').then(() => toast('Copied to clipboard', 'ok'), () => toast('Could not copy', 'warn'));
-  const download = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([richRef.current?.getText() || ''], { type: 'text/plain' }));
-    a.download = `${doc.title || 'document'}.txt`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const exportsMenu = useExports({doc,richEditor,buildPrintHtml,pageSetup,view,toast,setMenuOpen,setPrintPreview});
 
   const RoleIcon = ROLE_ICON[role];
   const shown = users.slice(0, 5);
@@ -496,7 +491,7 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
                     link.click();
                     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
                   }}><Download size={14} /> Download formatted copy</button>}
-                  <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); download(); }}><Download size={14} /> Download as .txt</button>
+                  {exportsMenu.buttons}
                   <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDuplicate(doc); }}><Copy size={14} /> Make a copy</button>
                   {canEdit && <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onDetails(doc); }}><Pencil width={14} height={14} /> Rename / description</button>}
                   {role === 'OWNER' && <button type="button" role="menuitem" className="danger" onClick={() => { setMenuOpen(false); onDelete(doc); }}><Trash2 size={14} /> Move to trash</button>}
@@ -732,15 +727,16 @@ export default function Editor({ doc, token, theme, onTheme, onExit, onLogout, t
         <div className="modal-backdrop" onClick={closePrintPreview}>
           <div className="modal" style={{ width: 'min(1000px, 96vw)', height: '90vh', display: 'flex', flexDirection: 'column' }} onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h2>Print preview</h2>
+              <h2>{printPreview.pdf?'Save as PDF':'Print preview'}</h2>
               <button type="button" onClick={closePrintPreview} className="bare-icon"><span>×</span></button>
             </div>
+            {printPreview.pdf&&<p className="export-pdf-help"><b>{printPreview.name}.pdf</b> · In the next window choose <strong>Save as PDF</strong> under Destination, then Save. On iPhone, expand the print preview and use Share → Save to Files.</p>}
             <div style={{ flex: 1, border: '1px solid var(--line2)', borderRadius: '8px', overflow: 'hidden' }}>
-              <iframe srcDoc={printPreview.html} style={{ width: '100%', height: '100%', border: '0' }} title="Print preview" />
+              <iframe ref={exportsMenu.previewFrame} srcDoc={printPreview.html} style={{ width: '100%', height: '100%', border: '0' }} title="Print preview" />
             </div>
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '12px' }}>
               <button type="button" className="chip" onClick={closePrintPreview}>Close</button>
-              <button type="button" className="primary-btn" onClick={() => { const w = window.open(); if (w) { w.document.write(printPreview.html); w.document.close(); w.focus(); w.print(); } closePrintPreview(); }}>Print</button>
+              <button type="button" className="primary-btn" onClick={exportsMenu.printPreviewFrame}>{printPreview.pdf?'Continue to PDF':'Print'}</button>
             </div>
           </div>
         </div>
